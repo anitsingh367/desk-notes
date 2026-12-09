@@ -47,6 +47,9 @@ android {
     buildFeatures {
         compose = true
     }
+    androidResources {
+        noCompress.add("tflite")   // the AI model is read straight from the app file
+    }
 }
 
 dependencies {
@@ -64,4 +67,6 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.glance:glance-appwidget:1.1.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    // On-device text model runner (task labels); no data leaves the phone.
+    implementation("com.google.mediapipe:tasks-text:latest.release")
 }

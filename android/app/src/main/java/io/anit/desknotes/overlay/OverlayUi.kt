@@ -212,7 +212,8 @@ fun NoteCard(note: Note, maxLines: Int, onOpen: () -> Unit, trailing: @Composabl
                 }
                 if (l.kind != Markdown.Kind.PLAIN) Spacer(Modifier.width(4.dp))
                 Text(Markdown.styled(l, n.primary, n.disabled), fontFamily = Grotesk, fontSize = 14.sp, maxLines = 2,
-                    overflow = TextOverflow.Ellipsis)
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (l.kind == Markdown.Kind.CHECK) io.anit.desknotes.ui.TaskLabel(l.plain, small = true)
             }
         }
     }

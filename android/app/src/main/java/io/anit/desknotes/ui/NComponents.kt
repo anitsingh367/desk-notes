@@ -14,6 +14,13 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -162,4 +169,32 @@ fun NDialog(
         confirmButton = confirm,
         dismissButton = dismiss,
     )
+}
+
+
+/** A task's label (CALL, BUY...). Tap to change it; the app learns from that. */
+@Composable
+fun TaskLabel(taskText: String, small: Boolean = false) {
+    val n = LocalN.current
+    val labels by io.anit.desknotes.data.TaskAI.labels.collectAsState()
+    val cur = labels[io.anit.desknotes.data.TaskAI.key(taskText)] ?: return
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        Box(
+            Modifier.padding(start = 8.dp).clip(RoundedCornerShape(999.dp))
+                .border(1.dp, if (cur.isEmpty()) Color.Transparent else n.borderStrong, RoundedCornerShape(999.dp))
+                .clickable(onClickLabel = "Change label") { menu = true }
+                .padding(horizontal = if (small) 6.dp else 8.dp, vertical = 2.dp),
+        ) {
+            Text(if (cur.isEmpty()) "+" else cur, style = label(n.secondary, if (small) 9 else 10))
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = n.surface) {
+            (io.anit.desknotes.data.TaskAI.CATEGORIES.keys + "").forEach { c ->
+                DropdownMenuItem(
+                    text = { Text(if (c.isEmpty()) "NO LABEL" else c, style = label(if (c == cur) n.display else n.secondary, 13)) },
+                    onClick = { menu = false; io.anit.desknotes.data.TaskAI.correct(taskText, c) },
+                )
+            }
+        }
+    }
 }

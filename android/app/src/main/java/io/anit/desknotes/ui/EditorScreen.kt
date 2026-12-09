@@ -211,7 +211,11 @@ fun NoteView(text: String, onToggle: (Int) -> Unit, onTapLine: (Int) -> Unit, mo
                     Markdown.styled(l, if (l.heading > 0) n.display else ink, faded),
                     fontFamily = Grotesk, fontWeight = if (l.heading > 0) FontWeight.Medium else FontWeight.Normal,
                     fontSize = size, lineHeight = (size.value * 1.4f).sp,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
+                if (l.kind == Markdown.Kind.CHECK && l.plain.isNotBlank()) {
+                    Box(Modifier.padding(top = 3.dp)) { TaskLabel(l.plain) }
+                }
             }
         }
         if (text.isBlank()) Text("Tap to write…", color = faded, fontFamily = Grotesk, fontSize = 17.sp,

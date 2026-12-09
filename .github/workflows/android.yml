@@ -31,7 +31,14 @@ jobs:
         working-directory: android
         run: |
           set -o pipefail
-          gradle assembleRelease --stacktrace --no-daemon 2>&1 | tee build.log
+          # The small on-device AI model for task labels (Universal Sentence
+          # Encoder, ~6 MB). Downloaded here, not kept in the repo.
+          mkdir -p app/src/main/assets
+          curl -sSfL --retry 3 -o app/src/main/assets/sentence_encoder.tflite \
+            https://huggingface.co/litert-community/MediaPipe-TextEmbedder-Universal-Sentence-Encoder/resolve/main/universal_sentence_encoder.tflite \
+            2>&1 | tee build.log
+          ls -la app/src/main/assets | tee -a build.log
+          gradle assembleRelease --stacktrace --no-daemon 2>&1 | tee -a build.log
 
       - name: Publish the app on the Releases page
         if: success()
