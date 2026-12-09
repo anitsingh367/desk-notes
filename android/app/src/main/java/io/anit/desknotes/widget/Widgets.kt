@@ -236,7 +236,7 @@ private fun NoteLines(context: Context, note: Note, size: Int) {
                 )
                 else -> {
                     val mark = when (l.kind) {
-                        Markdown.Kind.BULLET -> "—  "
+                        Markdown.Kind.BULLET -> io.anit.desknotes.ui.bulletFor(l.level) + "  "
                         Markdown.Kind.NUM -> "${l.num}.  "
                         else -> ""
                     }

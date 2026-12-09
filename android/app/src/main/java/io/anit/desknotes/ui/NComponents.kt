@@ -76,6 +76,14 @@ object NIcons {
         moveTo(9f, 7f); lineTo(20f, 7f); moveTo(9f, 12f); lineTo(20f, 12f); moveTo(9f, 17f); lineTo(20f, 17f)
         moveTo(4.8f, 7f); lineTo(5.2f, 7f); moveTo(4.8f, 12f); lineTo(5.2f, 12f); moveTo(4.8f, 17f); lineTo(5.2f, 17f)
     }
+    val Indent = lineIcon("indent") {
+        moveTo(4f, 6f); lineTo(20f, 6f); moveTo(11f, 12f); lineTo(20f, 12f); moveTo(4f, 18f); lineTo(20f, 18f)
+        moveTo(4f, 9.5f); lineTo(7.5f, 12f); lineTo(4f, 14.5f)
+    }
+    val Outdent = lineIcon("outdent") {
+        moveTo(4f, 6f); lineTo(20f, 6f); moveTo(11f, 12f); lineTo(20f, 12f); moveTo(4f, 18f); lineTo(20f, 18f)
+        moveTo(7.5f, 9.5f); lineTo(4f, 12f); lineTo(7.5f, 14.5f)
+    }
     val CheckBox = lineIcon("checkbox") {
         moveTo(5f, 5f); lineTo(19f, 5f); lineTo(19f, 19f); lineTo(5f, 19f); close()
         moveTo(8f, 12f); lineTo(11f, 15f); lineTo(16f, 9f)

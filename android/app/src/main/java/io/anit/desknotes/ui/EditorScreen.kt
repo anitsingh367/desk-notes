@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -78,7 +79,7 @@ import java.util.Locale
 import androidx.compose.material3.HorizontalDivider
 
 @Composable
-fun EditorScreen(noteId: String, onBack: () -> Unit) {
+fun EditorScreen(noteId: String, onBack: () -> Unit, overlay: Boolean = false) {
     val context = LocalContext.current
     val n = LocalN.current
     val notes by NotesStore.notes.collectAsState()
@@ -118,12 +119,13 @@ fun EditorScreen(noteId: String, onBack: () -> Unit) {
             if (n0 != null && latest.isBlank() && !n0.pinned && !rotating) NotesStore.delete(noteId)
         }
     }
-    LaunchedEffect(editing) { if (editing) { delay(50); runCatching { focus.requestFocus() } } }
+    LaunchedEffect(editing) { if (editing) { delay(if (overlay) 300 else 50); runCatching { focus.requestFocus() } } }
 
     val time = remember(note.updated) { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(note.updated)) }
     val state = if (value.text == note.text) "[SAVED]" else "[SAVING…]"
 
-    Column(Modifier.fillMaxSize().background(n.bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
+    val base = Modifier.fillMaxSize().background(n.bg)
+    Column(if (overlay) base.imePadding() else base.statusBarsPadding().navigationBarsPadding().imePadding()) {
         // ---- top bar: back, Work/Personal, pin, share, edit
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp),
@@ -140,7 +142,7 @@ fun EditorScreen(noteId: String, onBack: () -> Unit) {
             NIconButton(NIcons.Share, "Share as text", {
                 val send = Intent(Intent.ACTION_SEND).setType("text/plain")
                     .putExtra(Intent.EXTRA_TEXT, Markdown.toShareText(value.text))
-                context.startActivity(Intent.createChooser(send, "Share note"))
+                context.startActivity(Intent.createChooser(send, "Share note").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             })
             NIconButton(if (editing) NIcons.Check else NIcons.Edit, if (editing) "Done editing" else "Edit",
                 { editing = !editing })
@@ -198,7 +200,7 @@ fun NoteView(text: String, onToggle: (Int) -> Unit, onTapLine: (Int) -> Unit, mo
                             onClickLabel = if (l.checked) "Untick" else "Tick") { onToggle(i) },
                         contentAlignment = Alignment.Center,
                     ) { NCheck(l.checked) }
-                    Markdown.Kind.BULLET -> Text("—", color = n.secondary, fontFamily = Grotesk, fontSize = 17.sp,
+                    Markdown.Kind.BULLET -> Text(bulletFor(l.level), color = n.secondary, fontFamily = Grotesk, fontSize = 17.sp,
                         modifier = Modifier.width(26.dp))
                     Markdown.Kind.NUM -> Text(Markdown.prefixFor(l, number), color = n.secondary, fontFamily = Mono,
                         fontSize = 14.sp, modifier = Modifier.width(26.dp).padding(top = 3.dp))
@@ -224,8 +226,8 @@ private fun FormatBar(onAction: ((TextFieldValue) -> TextFieldValue) -> Unit) {
     Column {
         HorizontalDivider(color = n.border)
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             @Composable
             fun t(label: String, desc: String, style: SpanStyle, act: (TextFieldValue) -> TextFieldValue) {
@@ -238,6 +240,8 @@ private fun FormatBar(onAction: ((TextFieldValue) -> TextFieldValue) -> Unit) {
             t("I", "Italic", SpanStyle(fontStyle = FontStyle.Italic)) { wrap(it, "*") }
             t("S", "Strikethrough", SpanStyle(textDecoration = TextDecoration.LineThrough)) { wrap(it, "~~") }
             t("H", "Heading", SpanStyle()) { cycleHeading(it) }
+            NIconButton(NIcons.Outdent, "Move out a level", { onAction { indent(it, -1) } })
+            NIconButton(NIcons.Indent, "Make it a sub point", { onAction { indent(it, 1) } })
             NIconButton(NIcons.Bullets, "Bullet list", { onAction { toggleList(it, "- ") } })
             NIconButton(NIcons.CheckBox, "Tick box", { onAction { toggleList(it, "- [ ] ") } })
             t("1.", "Numbered list", SpanStyle()) { toggleList(it, "1. ") }
@@ -254,6 +258,18 @@ private val LIST_MARK = Regex("""^( *)(- \[[ xX]\] |[-*] |(\d+)\. )""")
 fun smartEdit(old: TextFieldValue, new: TextFieldValue): TextFieldValue {
     val t = new.text
     val p = new.selection.start
+    // Backspace on the space of an indented list mark: move the point out a
+    // level instead of removing its bullet.
+    if (t.length == old.text.length - 1 && new.selection.collapsed && old.selection.collapsed &&
+        old.selection.start == p + 1) {
+        val o = old.text
+        val lineStart = o.lastIndexOf('\n', p - 1) + 1
+        val m = LIST_MARK.find(o.substring(lineStart))
+        if (m != null && m.groupValues[1].length >= 2 && p + 1 == lineStart + m.value.length) {
+            val out = o.substring(0, lineStart) + o.substring(lineStart + 2)
+            return TextFieldValue(out, TextRange(p + 1 - 2))
+        }
+    }
     if (t.length == old.text.length + 1 && new.selection.collapsed && p >= 2) {
         val typed = t[p - 1]
         val before = t[p - 2]
@@ -261,11 +277,27 @@ fun smartEdit(old: TextFieldValue, new: TextFieldValue): TextFieldValue {
             val arrow = if (typed == '>') "→" else "←"
             return TextFieldValue(t.substring(0, p - 2) + arrow + t.substring(p), TextRange(p - 1))
         }
+        // A space typed on an empty list point makes it a sub point.
+        if (typed == ' ') {
+            val lineStart = t.lastIndexOf('\n', p - 2) + 1
+            val before = t.substring(lineStart, p - 1)
+            val lineEnd = t.indexOf('\n', p).let { if (it < 0) t.length else it }
+            val m = LIST_MARK.find(before)
+            if (m != null && before.length == m.value.length && p == lineEnd && m.groupValues[1].length < 8) {
+                val out = t.substring(0, lineStart) + "  " + before + t.substring(p)
+                return TextFieldValue(out, TextRange(p - 1 + 2))
+            }
+        }
         if (typed == '\n') {
             val lineStart = t.lastIndexOf('\n', p - 2) + 1
             val prev = t.substring(lineStart, p - 1)
             val m = LIST_MARK.find(prev) ?: return new
-            if (prev.length == m.value.length) { // empty item: end the list
+            if (prev.length == m.value.length) {
+                if (m.groupValues[1].length >= 2) { // empty sub point: move it out a level
+                    val out = t.substring(0, lineStart) + prev.substring(2) + t.substring(p)
+                    return TextFieldValue(out, TextRange(lineStart + prev.length - 2))
+                }
+                // empty item: end the list
                 val out = t.substring(0, lineStart) + t.substring(p)
                 return TextFieldValue(out, TextRange(lineStart))
             }
@@ -280,6 +312,30 @@ fun smartEdit(old: TextFieldValue, new: TextFieldValue): TextFieldValue {
         }
     }
     return new
+}
+
+/** The dot for a list point at this level (same as the desktop app). */
+fun bulletFor(level: Int): String = listOf("•", "◦", "▪", "•", "◦")[level.coerceIn(0, 4)]
+
+/** Moves the selected lines in (+1) or out (-1) one level (two spaces). */
+private fun indent(v: TextFieldValue, delta: Int): TextFieldValue {
+    val lines = v.text.split("\n").toMutableList()
+    val r = lineRange(v)
+    var shiftStart = 0; var shiftEnd = 0
+    val firstLine = r.first
+    for (i in r) {
+        val s = lines[i]
+        if (delta > 0) {
+            if (LIST_MARK.find(s) == null && s.isNotBlank()) lines[i] = "  - $s".also { if (i == firstLine) shiftStart = 4; shiftEnd += 4 }
+            else { lines[i] = "  $s"; if (i == firstLine) shiftStart = 2; shiftEnd += 2 }
+        } else if (s.startsWith("  ")) {
+            lines[i] = s.substring(2); if (i == firstLine) shiftStart = -2; shiftEnd -= 2
+        }
+    }
+    val out = lines.joinToString("\n")
+    val a = (v.selection.min + shiftStart).coerceIn(0, out.length)
+    val b = (v.selection.max + shiftEnd).coerceIn(0, out.length)
+    return TextFieldValue(out, TextRange(a, maxOf(a, b)))
 }
 
 private fun wrap(v: TextFieldValue, mark: String): TextFieldValue {
@@ -347,11 +403,22 @@ private class MarkdownLook(private val ink: Color) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         val s = text.text
         val faded = SpanStyle(color = ink.copy(alpha = 0.35f))
-        val b = AnnotatedString.Builder(s)
+        // "- " shows as a dot (same length, so the cursor maps 1:1)
+        val shown = s.split("\n").joinToString("\n") { line ->
+            val m = Regex("""^( *)[-*] (?!\[[ xX]\] )""").find(line)
+            if (m == null) line else {
+                val lvl = m.groupValues[1].length / 2
+                line.substring(0, m.groupValues[1].length) + bulletFor(lvl) + line.substring(m.groupValues[1].length + 1)
+            }
+        }
+        val b = AnnotatedString.Builder(shown)
         var lineStart = 0
         for (line in s.split("\n")) {
             val m = LIST_MARK.find(line) ?: Regex("^#{1,2} ").find(line)
-            if (m != null) b.addStyle(faded, lineStart, lineStart + m.value.length)
+            if (m != null) {
+                val isDot = Regex("""^ *[-*] (?!\[[ xX]\] )""").containsMatchIn(line)
+                b.addStyle(if (isDot) SpanStyle(color = ink.copy(alpha = 0.7f)) else faded, lineStart, lineStart + m.value.length)
+            }
             if (line.startsWith("#")) b.addStyle(SpanStyle(fontWeight = FontWeight.Bold), lineStart, lineStart + line.length)
             if (Regex("""^ *- \[[xX]\] """).containsMatchIn(line))
                 b.addStyle(SpanStyle(textDecoration = TextDecoration.LineThrough, color = ink.copy(alpha = 0.5f)),

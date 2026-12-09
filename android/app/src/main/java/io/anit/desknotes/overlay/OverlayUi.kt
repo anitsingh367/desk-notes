@@ -70,14 +70,29 @@ import io.anit.desknotes.ui.NIconButton
 import io.anit.desknotes.ui.NIcons
 import io.anit.desknotes.ui.label
 import io.anit.desknotes.ui.taskCount
+import io.anit.desknotes.ui.EditorScreen
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.foundation.border
 
 /** The drawer that slides in from the right edge over any app. */
 @Composable
-fun DrawerPanel(onClose: () -> Unit, onOpenNote: (String) -> Unit, onPin: (Note) -> Unit) {
+fun DrawerPanel(
+    onClose: () -> Unit, onPin: (Note) -> Unit,
+    startEditing: String? = null, onEditing: (Boolean) -> Unit = {},
+) {
     val n = LocalN.current
     val notes by NotesStore.notes.collectAsState()
     var tab by remember { mutableStateOf("work") }
+    // The note being edited right here in the drawer (null = the list).
+    var editing by remember { mutableStateOf(startEditing) }
+    LaunchedEffect(editing) { onEditing(editing != null) }
+    val onOpenNote: (String) -> Unit = { editing = it }
     val shown = remember { MutableTransitionState(false).apply { targetState = true } }
     val none = remember { MutableInteractionSource() }
 
@@ -91,6 +106,23 @@ fun DrawerPanel(onClose: () -> Unit, onOpenNote: (String) -> Unit, onPin: (Note)
             exit = slideOutHorizontally(tween(160)) { it },
             modifier = Modifier.align(Alignment.CenterEnd)
         ) {
+            if (editing != null) {
+                val shape = RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp)
+                Box(
+                    Modifier.fillMaxWidth(0.94f).fillMaxHeight(0.92f).clip(shape).background(n.bg)
+                        .border(1.dp, n.borderStrong, shape)
+                        .clickable(interactionSource = none, indication = null) {}
+                        .onPreviewKeyEvent { e ->
+                            if (e.key == Key.Back && e.type == KeyEventType.KeyUp) { editing = null; true } else false
+                        }
+                        .padding(top = 6.dp)
+                ) {
+                    key(editing) {
+                        EditorScreen(noteId = editing!!, onBack = { editing = null }, overlay = true)
+                    }
+                }
+                return@AnimatedVisibility
+            }
             Column(
                 Modifier.width(310.dp).fillMaxHeight(0.86f)
                     .clip(RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp))
@@ -173,7 +205,7 @@ fun NoteCard(note: Note, maxLines: Int, onOpen: () -> Unit, trailing: @Composabl
                         },
                         contentAlignment = Alignment.CenterStart,
                     ) { NCheck(l.checked, 15.dp) }
-                    Markdown.Kind.BULLET -> Text("—", color = n.secondary, fontSize = 13.sp, modifier = Modifier.width(20.dp))
+                    Markdown.Kind.BULLET -> Text(io.anit.desknotes.ui.bulletFor(l.level), color = n.secondary, fontSize = 13.sp, modifier = Modifier.width(20.dp))
                     Markdown.Kind.NUM -> Text("${l.num}.", color = n.secondary, fontFamily = Mono, fontSize = 12.sp,
                         modifier = Modifier.width(20.dp))
                     Markdown.Kind.PLAIN -> {}

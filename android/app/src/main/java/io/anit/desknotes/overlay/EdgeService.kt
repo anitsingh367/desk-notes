@@ -80,7 +80,7 @@ class EdgeService : LifecycleService(), SavedStateRegistryOwner {
         val n: Notification = NotificationCompat.Builder(this, "edge")
             .setSmallIcon(io.anit.desknotes.R.drawable.ic_stat_note)
             .setContentTitle("Desk Notes is on your screen")
-            .setContentText("Tap the white tab on the right edge to open your notes")
+            .setContentText("Swipe the white tab on the right edge to open your notes")
             .setContentIntent(open)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)
@@ -129,24 +129,31 @@ class EdgeService : LifecycleService(), SavedStateRegistryOwner {
         }
         val box = FrameLayout(this).apply {
             contentDescription = "Open Desk Notes drawer"
-            addView(bar, FrameLayout.LayoutParams(dp(6), dp(88), Gravity.END or Gravity.CENTER_VERTICAL))
+            addView(bar, FrameLayout.LayoutParams(dp(10), dp(120), Gravity.END or Gravity.CENTER_VERTICAL))
         }
         val prefs = getSharedPreferences("edge", 0)
         val lp = WindowManager.LayoutParams(
-            dp(28), dp(110), overlayType(),
+            dp(36), dp(150), overlayType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.END
             y = prefs.getInt("handle_y", (resources.displayMetrics.heightPixels * 0.35).toInt())
         }
-        var downX = 0f; var downY = 0f; var startY = 0; var dragging = false
+        // Swipe left (or tap) to open the drawer; drag up or down to move the tab.
+        var downX = 0f; var downY = 0f; var startY = 0; var dragging = false; var opened = false
         box.setOnTouchListener { _, e ->
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { downX = e.rawX; downY = e.rawY; startY = lp.y; dragging = false }
+                MotionEvent.ACTION_DOWN -> {
+                    downX = e.rawX; downY = e.rawY; startY = lp.y; dragging = false; opened = false
+                }
                 MotionEvent.ACTION_MOVE -> {
+                    val dx = e.rawX - downX
                     val dy = e.rawY - downY
-                    if (dragging || (abs(dy) > dp(16) && abs(dy) > abs(e.rawX - downX))) {
+                    if (!dragging && !opened && dx < -dp(18) && abs(dx) > abs(dy)) {
+                        opened = true
+                        openDrawer()
+                    } else if (!opened && (dragging || (abs(dy) > dp(16) && abs(dy) > abs(dx)))) {
                         dragging = true
                         lp.y = (startY + dy).toInt().coerceAtLeast(0)
                         wm.updateViewLayout(box, lp)
@@ -154,7 +161,7 @@ class EdgeService : LifecycleService(), SavedStateRegistryOwner {
                 }
                 MotionEvent.ACTION_UP -> {
                     if (dragging) prefs.edit().putInt("handle_y", lp.y).apply()
-                    else openDrawer()   // a tap or a swipe to the left opens it
+                    else if (!opened) openDrawer()   // a tap opens it too
                 }
             }
             true
@@ -169,18 +176,29 @@ class EdgeService : LifecycleService(), SavedStateRegistryOwner {
     }
 
     // ------------------------------------------------------------- drawer --
-    fun openDrawer() {
-        if (drawer != null) return
+    /** Opens the drawer; with a note id it opens straight into editing it. */
+    fun openDrawer(editId: String? = null) {
+        if (drawer != null) closeDrawer()
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, overlayType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        )
-        val view = compose {
+        ).apply { softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE }
+        lateinit var view: ComposeView
+        view = compose {
             DrawerPanel(
                 onClose = { closeDrawer() },
-                onOpenNote = { id -> closeDrawer(); startActivity(MainActivity.openIntent(this, id)) },
                 onPin = { note -> Edge.togglePin(this, note) },
+                startEditing = editId,
+                onEditing = { on ->
+                    // Typing needs the keyboard, so the drawer takes focus while a note is open.
+                    val want = if (on) lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+                               else lp.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                    if (want != lp.flags) {
+                        lp.flags = want
+                        runCatching { wm.updateViewLayout(view, lp) }
+                    }
+                },
             )
         }
         wm.addView(view, lp)
@@ -216,7 +234,7 @@ class EdgeService : LifecycleService(), SavedStateRegistryOwner {
                     runCatching { wm.updateViewLayout(view, lp) }
                 },
                 onDragEnd = { NotesStore.update(id) { it.copy(pinX = lp.x, pinY = lp.y) } },
-                onOpen = { startActivity(MainActivity.openIntent(this, id)) },
+                onOpen = { openDrawer(id) },
                 onUnpin = { NotesStore.update(id) { it.copy(pinned = false) } },
             )
         }
