@@ -26,12 +26,14 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, GLib, Gio, Gtk  # noqa: E402
+gi.require_version("PangoCairo", "1.0")
+from gi.repository import Gdk, GLib, Gio, Gtk, Pango, PangoCairo  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from richtext import RichEditor, md_to_plain, plain_to_md  # noqa: E402
 from icons import icon_image  # noqa: E402
 from sync import Sync, fingerprint, now_ms  # noqa: E402
+from tags import Tags, CATEGORIES, task_text  # noqa: E402
 
 APP_ID = "io.anit.DeskNotes"
 DATA_DIR = os.path.join(GLib.get_user_data_dir(), "desknotes")
@@ -105,6 +107,9 @@ popover.dn-pop modelbutton:hover {{ background: {raised}; }}
 .dn-pill.dn-primary label {{ color: {ondisplay}; }}
 .dn-pill.dn-primary:hover {{ background: {primary}; }}
 .dn-pill.dn-danger {{ border-color: {red}; }}
+.dn-pill.dn-chip {{ padding: 0px 8px; min-height: 0px; }}
+flowboxchild {{ padding: 0; }}
+.dn-pill.dn-chip label {{ font-size: 8pt; }}
 .dn-pill.dn-danger label {{ color: {red}; }}
 
 /* ---- notes manager */
@@ -404,6 +409,7 @@ class NoteWindow(Gtk.Window):
                                  zoom=note.get("zoom", 1.0))
         self.editor.set_palette(palette())
         self._build_toolbar()
+        self._setup_tags()
 
         # ---- resize grip, floating in the bottom-right corner
         grip_ev = Gtk.EventBox()
@@ -474,6 +480,108 @@ class NoteWindow(Gtk.Window):
         for b, name, size in self._icons:
             self._draw_icon(b, name, size)
         self.editor.set_palette(palette())
+
+    # -- task labels (CAREER, MONEY...) drawn at the right end of each task;
+    #    they are only painted, never part of the note's text
+    def _setup_tags(self):
+        self._pills = []        # [(buffer rect x, y, w, h, task text)]
+        self._hover_line = -1
+        tv = self.textview
+        tv.connect_after("draw", self._draw_tags)
+        tv.connect("button-press-event", self._on_tag_click)
+        tv.connect("motion-notify-event", self._on_tag_motion)
+        tv.connect("leave-notify-event", lambda *_: self._set_hover(-1))
+
+    def _set_hover(self, line):
+        if line != self._hover_line:
+            self._hover_line = line
+            self.textview.queue_draw()
+
+    def _on_tag_motion(self, tv, ev):
+        if ev.window != tv.get_window(Gtk.TextWindowType.TEXT):
+            return False
+        bx, by = tv.window_to_buffer_coords(Gtk.TextWindowType.TEXT, int(ev.x), int(ev.y))
+        it = tv.get_line_at_y(by)[0]
+        self._set_hover(it.get_line())
+        return False
+
+    def _draw_tags(self, tv, cr):
+        tags = self.app.tags
+        pal = palette()
+        buf = tv.get_buffer()
+        lines = self.editor.to_markdown().split("\n")
+        if len(lines) != buf.get_line_count():
+            return False
+        self._pills = []
+        width = tv.get_allocated_width()
+        for i, md in enumerate(lines):
+            text = task_text(md)
+            if not text:
+                continue
+            label = tags.label(text)
+            if not label and i != self._hover_line:
+                continue
+            shown = label or "+"
+            start = buf.get_iter_at_line(i)
+            end = start.copy()
+            if not end.ends_line():
+                end.forward_to_line_end()
+            end_loc = tv.get_iter_location(end)
+            layout = tv.create_pango_layout(shown)
+            layout.set_font_description(Pango.FontDescription.from_string("Space Mono 7"))
+            tw, th = layout.get_pixel_size()
+            pw, ph = tw + 12, th + 4
+            # right edge, on the row where the task's text ends
+            bx_right, _ = tv.window_to_buffer_coords(Gtk.TextWindowType.WIDGET, width - 10, 0)
+            bx = bx_right - pw
+            by = end_loc.y + max(0, (end_loc.height - ph) // 2)
+            if end_loc.x + 10 > bx:
+                continue                      # no room: the text reaches the edge
+            wx, wy = tv.buffer_to_window_coords(Gtk.TextWindowType.WIDGET, bx, by)
+            r = ph / 2
+            cr.new_sub_path()
+            cr.arc(wx + pw - r, wy + r, r, -1.5708, 1.5708)
+            cr.arc(wx + r, wy + r, r, 1.5708, 4.7124)
+            cr.close_path()
+            rgba = Gdk.RGBA()
+            rgba.parse(pal["strong"] if label else pal["border"])
+            cr.set_source_rgba(rgba.red, rgba.green, rgba.blue, 1)
+            cr.set_line_width(1)
+            cr.stroke()
+            rgba.parse(pal["secondary"] if label else pal["disabled"])
+            cr.set_source_rgba(rgba.red, rgba.green, rgba.blue, 1)
+            cr.move_to(wx + 6, wy + 2)
+            PangoCairo.show_layout(cr, layout)
+            self._pills.append((bx, by, pw, ph, text, label))
+        return False
+
+    def _on_tag_click(self, tv, ev):
+        if ev.button != 1 or ev.window != tv.get_window(Gtk.TextWindowType.TEXT):
+            return False
+        bx, by = tv.window_to_buffer_coords(Gtk.TextWindowType.TEXT, int(ev.x), int(ev.y))
+        for x, y, w, h, text, label in self._pills:
+            if x <= bx <= x + w and y <= by <= y + h:
+                self._tag_menu(text, label, x, y, w, h)
+                return True
+        return False
+
+    def _tag_menu(self, text, current, x, y, w, h):
+        tv = self.textview
+        wx, wy = tv.buffer_to_window_coords(Gtk.TextWindowType.WIDGET, x, y)
+        pop = Gtk.Popover.new(tv)
+        pop.get_style_context().add_class("dn-pop")
+        rect = Gdk.Rectangle()
+        rect.x, rect.y, rect.width, rect.height = wx, wy, w, h
+        pop.set_pointing_to(rect)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        box.set_border_width(4)
+        for c in CATEGORIES + [""]:
+            b = Gtk.ModelButton(text=(c or "NO LABEL") + ("  ✓" if c == current else ""))
+            b.connect("clicked", lambda _b, c=c: self.app.set_task_label(text, c))
+            box.pack_start(b, False, False, 0)
+        pop.add(box)
+        pop.show_all()
+        pop.popup()
 
     def _update_tag(self):
         self.tag.set_text(SECTION_NAMES.get(self.note.get("section"), "Work").upper())
@@ -712,6 +820,17 @@ class ManagerWindow(Gtk.ApplicationWindow):
         self.search.connect("search-changed", lambda *_: self.refresh())
         box.pack_start(self.search, False, False, 0)
 
+        # ---- task labels: click one to see only notes with such tasks
+        self.tag_filter = None
+        self.chips = Gtk.FlowBox()
+        self.chips.set_selection_mode(Gtk.SelectionMode.NONE)
+        self.chips.set_max_children_per_line(7)
+        self.chips.set_column_spacing(6)
+        self.chips.set_row_spacing(6)
+        self.chips.set_margin_start(18); self.chips.set_margin_end(18)
+        self.chips.set_margin_top(8); self.chips.set_margin_bottom(2)
+        box.pack_start(self.chips, False, False, 0)
+
         scroller = Gtk.ScrolledWindow()
         scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         box.pack_start(scroller, True, True, 0)
@@ -782,6 +901,40 @@ class ManagerWindow(Gtk.ApplicationWindow):
         self.open_label.set_text("1 OPEN TASK" if open_tasks == 1 else f"{open_tasks} OPEN TASKS")
         self.red.set_visible(open_tasks > 0)
 
+        # label chips with how many open tasks carry each label
+        tags = self.app.tags
+        counts = {}
+        labelled = {}      # note id -> set of labels
+        for n in notes_all:
+            labs = set()
+            for line in n.get("text", "").split("\n"):
+                t = task_text(line)
+                if not t:
+                    continue
+                lab = tags.label(t)
+                if lab:
+                    labs.add(lab)
+                    if not line.lstrip().lower().startswith("- [x]"):
+                        counts[lab] = counts.get(lab, 0) + 1
+            labelled[n["id"]] = labs
+        for child in self.chips.get_children():
+            self.chips.remove(child)
+        if self.tag_filter and self.tag_filter not in counts and \
+                not any(self.tag_filter in v for v in labelled.values()):
+            self.tag_filter = None
+        for lab in CATEGORIES:
+            if lab not in counts and not any(lab in v for v in labelled.values()):
+                continue
+            b = Gtk.Button(label=f"{lab} {counts.get(lab, 0)}")
+            b.get_style_context().add_class("dn-pill")
+            b.get_style_context().add_class("dn-chip")
+            if lab == self.tag_filter:
+                b.get_style_context().add_class("dn-primary")
+            b.set_tooltip_text("Show only notes with " + lab.lower() + " tasks (click again for all)")
+            b.connect("clicked", self._on_chip, lab)
+            self.chips.add(b)
+        self.chips.show_all()
+
         for child in self.listbox.get_children():
             self.listbox.remove(child)
         query = self.search.get_text().strip().lower() if hasattr(self, "search") else ""
@@ -789,15 +942,20 @@ class ManagerWindow(Gtk.ApplicationWindow):
         for key, name, _emoji in SECTIONS:
             notes = [n for n in notes_all
                      if n.get("section") == key
-                     and (not query or query in note_plain(n).lower())]
-            if query and not notes:
+                     and (not query or query in note_plain(n).lower())
+                     and (not self.tag_filter or self.tag_filter in labelled.get(n["id"], ()))]
+            if (query or self.tag_filter) and not notes:
                 continue                     # searching: hide empty sections
-            is_open = bool(query) or key not in collapsed
+            is_open = bool(query) or bool(self.tag_filter) or key not in collapsed
             self.listbox.add(self._make_section_row(key, name, len(notes), is_open))
             if is_open:
                 for note in notes:
                     self.listbox.add(self._make_row(note))
         self.listbox.show_all()
+
+    def _on_chip(self, _btn, lab):
+        self.tag_filter = None if self.tag_filter == lab else lab
+        self.refresh()
 
     # -------------------------------------------------------------- rows --
     def _make_section_row(self, key, name, count, is_open):
@@ -1060,6 +1218,7 @@ class DeskNotesApp(Gtk.Application):
         self.store = Store()
         self.store.on_change = self._store_changed
         self.sync = Sync(self.store, DATA_DIR)
+        self.tags = Tags(DATA_DIR)
         self._sync_soon = None
         self.store.on_edit = self._edited
         self.store.on_delete = self.sync.note_deleted
@@ -1100,6 +1259,14 @@ class DeskNotesApp(Gtk.Application):
 
     def do_activate(self):
         self.show_manager()
+
+    def set_task_label(self, text, label):
+        """You picked a label by hand: remember it and redraw."""
+        self.tags.correct(text, label)
+        for w in self.windows.values():
+            w.textview.queue_draw()
+        if self.manager is not None:
+            self.manager.refresh()
 
     def apply_theme(self):
         self._theme.load_from_data(THEME_CSS.format(**palette()).encode())
