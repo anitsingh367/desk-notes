@@ -80,7 +80,7 @@ class EdgeService : LifecycleService(), SavedStateRegistryOwner {
         val n: Notification = NotificationCompat.Builder(this, "edge")
             .setSmallIcon(io.anit.desknotes.R.drawable.ic_stat_note)
             .setContentTitle("Desk Notes is on your screen")
-            .setContentText("Swipe the white tab on the right edge to open your notes")
+            .setContentText("Tap the white tab on the right edge to open your notes")
             .setContentIntent(open)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)
@@ -129,31 +129,26 @@ class EdgeService : LifecycleService(), SavedStateRegistryOwner {
         }
         val box = FrameLayout(this).apply {
             contentDescription = "Open Desk Notes drawer"
-            addView(bar, FrameLayout.LayoutParams(dp(10), dp(120), Gravity.END or Gravity.CENTER_VERTICAL))
+            addView(bar, FrameLayout.LayoutParams(dp(10), dp(88), Gravity.END or Gravity.CENTER_VERTICAL))
         }
         val prefs = getSharedPreferences("edge", 0)
         val lp = WindowManager.LayoutParams(
-            dp(36), dp(150), overlayType(),
+            dp(36), dp(110), overlayType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.END
             y = prefs.getInt("handle_y", (resources.displayMetrics.heightPixels * 0.35).toInt())
         }
-        // Swipe left (or tap) to open the drawer; drag up or down to move the tab.
-        var downX = 0f; var downY = 0f; var startY = 0; var dragging = false; var opened = false
+        // Tap to open the drawer; drag up or down to move the tab. (No swipe:
+        // a swipe from the edge is the phone's own Back gesture.)
+        var downX = 0f; var downY = 0f; var startY = 0; var dragging = false
         box.setOnTouchListener { _, e ->
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    downX = e.rawX; downY = e.rawY; startY = lp.y; dragging = false; opened = false
-                }
+                MotionEvent.ACTION_DOWN -> { downX = e.rawX; downY = e.rawY; startY = lp.y; dragging = false }
                 MotionEvent.ACTION_MOVE -> {
-                    val dx = e.rawX - downX
                     val dy = e.rawY - downY
-                    if (!dragging && !opened && dx < -dp(18) && abs(dx) > abs(dy)) {
-                        opened = true
-                        openDrawer()
-                    } else if (!opened && (dragging || (abs(dy) > dp(16) && abs(dy) > abs(dx)))) {
+                    if (dragging || (abs(dy) > dp(16) && abs(dy) > abs(e.rawX - downX))) {
                         dragging = true
                         lp.y = (startY + dy).toInt().coerceAtLeast(0)
                         wm.updateViewLayout(box, lp)
@@ -161,7 +156,7 @@ class EdgeService : LifecycleService(), SavedStateRegistryOwner {
                 }
                 MotionEvent.ACTION_UP -> {
                     if (dragging) prefs.edit().putInt("handle_y", lp.y).apply()
-                    else if (!opened) openDrawer()   // a tap opens it too
+                    else if (abs(e.rawX - downX) < dp(16)) openDrawer()   // a tap opens it
                 }
             }
             true
