@@ -66,7 +66,17 @@ open it on your phone and tap **DeskNotes.apk** to install or update.
 - **Pinned notes**: keep a note floating on screen, drag it anywhere, shrink it to a dot
 - Works as an Android 17 **Bubble** (long-press the app icon › Bubble)
 
-Sync with the desktop app is planned.
+## Sync between computer and phone
+
+Press **Sync…** at the bottom of the Notes Manager (on both the computer and
+the phone) and sign in with the same email and password. The first time, use
+**Create account**, then tap the link in the email Supabase sends.
+
+- Text, colour and Work/Personal sync. Window places and pinning stay per device.
+- If the same note was changed on both, the newest edit wins.
+- The computer syncs while Desk Notes is open; the phone every few seconds
+  while the app is open, and about once a minute otherwise.
+- Notes are stored in a Supabase database; each account can only see its own notes.
 
 ## How it works
 
