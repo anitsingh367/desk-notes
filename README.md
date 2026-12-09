@@ -50,6 +50,24 @@ Notes are stored in `~/.local/share/desknotes/notes.json`.
 | Undo / Redo | Ctrl+Z / Ctrl+Shift+Z |
 | Text size | Ctrl + plus / minus, Ctrl+0 to reset |
 
+## Android app
+
+The `android/` folder holds the phone version. Every change pushed to GitHub is built
+automatically, and the app is published on the
+[Releases page](https://github.com/anitsingh367/desk-notes/releases/tag/android-latest):
+open it on your phone and tap **DeskNotes.apk** to install or update.
+
+- **Notes Manager** with Work and Personal sections, search, move and delete
+- **Editor** with checkboxes, bullets, numbered lists, headings, bold, italic and strikethrough;
+  lists continue on Enter, and `->` becomes →
+- **Home-screen widgets**: a paper sticky note (pin, folded corner) and a Nothing-style black widget;
+  tick boxes right on the home screen, and choose where the note sits inside the widget
+- **Edge drawer**: a thin yellow tab on the screen edge opens your notes over any app
+- **Pinned notes**: keep a note floating on screen, drag it anywhere, shrink it to a dot
+- Works as an Android 17 **Bubble** (long-press the app icon › Bubble)
+
+Sync with the desktop app is planned.
+
 ## How it works
 
 Python + GTK 3. The app runs through XWayland on purpose, because that lets windows
