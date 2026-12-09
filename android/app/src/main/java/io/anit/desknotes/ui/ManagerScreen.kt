@@ -1,7 +1,9 @@
 package io.anit.desknotes.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,213 +12,282 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.SwapHoriz
-import androidx.compose.material.icons.outlined.WorkOutline
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.anit.desknotes.data.Markdown
 import io.anit.desknotes.data.Note
 import io.anit.desknotes.data.NotesStore
 import io.anit.desknotes.data.Sync
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.foundation.text.KeyboardOptions
-import kotlinx.coroutines.launch
 import io.anit.desknotes.overlay.Edge
+import kotlinx.coroutines.launch
 
-private val SECTIONS = listOf(
-    Triple("work", "Work", Icons.Outlined.WorkOutline),
-    Triple("personal", "Personal", Icons.Outlined.Home),
-)
+private val SECTIONS = listOf("work" to "WORK", "personal" to "PERSONAL")
+
+/** (done, total) tick boxes in a note. */
+fun taskCount(text: String): Pair<Int, Int> {
+    val checks = Markdown.lines(text).filter { it.kind == Markdown.Kind.CHECK }
+    return checks.count { it.checked } to checks.size
+}
 
 @Composable
 fun ManagerScreen(onOpen: (String) -> Unit) {
     val context = LocalContext.current
+    val n = LocalN.current
     val notes by NotesStore.notes.collectAsState()
     val collapsed by NotesStore.collapsed.collectAsState()
+    val syncStatus by Sync.status.collectAsState()
     var query by remember { mutableStateOf("") }
     var newMenu by remember { mutableStateOf(false) }
     var toDelete by remember { mutableStateOf<Note?>(null) }
     var edgeOn by remember { mutableStateOf(Edge.isEnabled(context)) }
     var syncOpen by remember { mutableStateOf(false) }
-    val syncStatus by Sync.status.collectAsState()
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
     fun newNote(section: String) {
-        val n = NotesStore.create(section = section)
-        onOpen(n.id)
+        val note = NotesStore.create(section = section)
+        onOpen(note.id)
     }
 
-    Column(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding().navigationBarsPadding()
-    ) {
-        Text(
-            "Desk Notes", fontSize = 22.sp, fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp)
-        )
-        Row(Modifier.padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.weight(1f)) {
-                OutlinedButton(onClick = { newMenu = true }, modifier = Modifier.fillMaxWidth()) { Text("New note") }
-                DropdownMenu(expanded = newMenu, onDismissRequest = { newMenu = false }) {
-                    DropdownMenuItem(text = { Text("Work note") }, onClick = { newMenu = false; newNote("work") })
-                    DropdownMenuItem(text = { Text("Personal note") }, onClick = { newMenu = false; newNote("personal") })
+    val open = notes.sumOf { taskCount(it.text).let { (d, t) -> t - d } }
+
+    Column(Modifier.fillMaxSize().background(n.bg).statusBarsPadding().navigationBarsPadding()) {
+        // ---- top line: name and sync state (tap to open sync)
+        Row(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("DESK NOTES", style = label(n.secondary), modifier = Modifier.weight(1f))
+            Text(
+                "[" + syncStatus.uppercase() + "]", style = label(n.secondary), maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clip(CircleShape).clickable(onClickLabel = "Sync settings") { syncOpen = true }
+                    .padding(horizontal = 12.dp, vertical = 14.dp),
+            )
+        }
+
+        // ---- big dotted count
+        Row(Modifier.padding(start = 20.dp, top = 12.dp), verticalAlignment = Alignment.Bottom) {
+            Text(notes.size.toString().padStart(2, '0'), fontFamily = Dot, fontWeight = FontWeight.Bold,
+                fontSize = 72.sp, lineHeight = 72.sp, color = n.display)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("NOTES", style = label(n.secondary))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (open > 0) {
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(n.red))
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(if (open == 1) "1 OPEN TASK" else "$open OPEN TASKS", style = label(n.primary))
                 }
             }
-            OutlinedButton(
-                onClick = { edgeOn = Edge.toggle(context) },
-                modifier = Modifier.weight(1f)
-            ) { Text(if (edgeOn) "Edge drawer: on" else "Edge drawer: off") }
         }
-        OutlinedTextField(
-            value = query, onValueChange = { query = it },
-            placeholder = { Text("Search notes") },
-            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-            singleLine = true,
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier.fillMaxWidth().padding(14.dp)
-        )
+
+        // ---- search, underlined
+        Row(
+            Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp).fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(NIcons.Search, contentDescription = null, tint = n.secondary, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.weight(1f).padding(vertical = 12.dp)) {
+                if (query.isEmpty()) Text("SEARCH", style = label(n.disabled, 13))
+                BasicTextField(
+                    query, { query = it }, singleLine = true,
+                    textStyle = TextStyle(fontFamily = Grotesk, fontSize = 16.sp, color = n.primary),
+                    cursorBrush = SolidColor(n.primary), modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (query.isNotEmpty()) NIconButton(NIcons.Close, "Clear search", { query = "" }, n.secondary, size = 18.dp)
+        }
+        HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = n.borderStrong)
 
         val q = query.trim().lowercase()
-        LazyColumn(Modifier.weight(1f)) {
-            for ((key, name, icon) in SECTIONS) {
+        LazyColumn(Modifier.weight(1f).padding(horizontal = 20.dp)) {
+            for ((key, name) in SECTIONS) {
                 val list = notes.filter { it.section == key && (q.isEmpty() || it.text.lowercase().contains(q)) }
                 if (q.isNotEmpty() && list.isEmpty()) continue
-                val open = q.isNotEmpty() || key !in collapsed
+                val isOpen = q.isNotEmpty() || key !in collapsed
                 item(key = "sec-$key") {
-                    SectionRow(name, icon, list.size, open,
-                        onToggle = { if (q.isEmpty()) NotesStore.setCollapsed(key, open) },
+                    SectionRow(name, list.size, isOpen,
+                        onToggle = { if (q.isEmpty()) NotesStore.setCollapsed(key, isOpen) },
                         onAdd = { newNote(key) })
                 }
-                if (open) items(list, key = { it.id }) { note ->
-                    NoteRow(
-                        note,
-                        onOpen = { onOpen(note.id) },
-                        onPin = { Edge.togglePin(context, note) },
-                        onMove = { NotesStore.update(note.id) { it.copy(section = if (it.section == "work") "personal" else "work") } },
-                        onDelete = { if (note.text.isBlank()) NotesStore.delete(note.id) else toDelete = note },
-                    )
+                if (isOpen) {
+                    items(list, key = { it.id }) { note ->
+                        NoteRow(
+                            note,
+                            onOpen = { onOpen(note.id) },
+                            onPin = { Edge.togglePin(context, note) },
+                            onMove = { NotesStore.update(note.id) { it.copy(section = if (it.section == "work") "personal" else "work") } },
+                            onDelete = { if (note.text.isBlank()) NotesStore.delete(note.id) else toDelete = note },
+                        )
+                    }
+                    if (list.isNotEmpty()) item(key = "end-$key") { HorizontalDivider(color = n.border) }
                 }
             }
             if (q.isNotEmpty() && notes.none { it.text.lowercase().contains(q) }) {
-                item { Text("No notes match your search.", color = muted, modifier = Modifier.padding(30.dp)) }
+                item {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 64.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Nothing found.", fontFamily = Grotesk, fontSize = 18.sp, color = n.secondary)
+                        Spacer(Modifier.height(6.dp))
+                        Text("[NO NOTE HAS \"${query.trim().uppercase()}\"]", style = label(n.disabled))
+                    }
+                }
             }
         }
-        Row(
-            Modifier.fillMaxWidth().clickable { syncOpen = true }.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Sync: $syncStatus", color = muted, fontSize = 13.sp, modifier = Modifier.weight(1f),
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("Sync…", color = MaterialTheme.colorScheme.primary, fontSize = 14.sp)
+
+        // ---- bottom buttons
+        Row(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.weight(1f)) {
+                NPill("+ New note", { newMenu = true }, Modifier.fillMaxWidth(), primary = true)
+                DropdownMenu(expanded = newMenu, onDismissRequest = { newMenu = false }, containerColor = n.surface) {
+                    DropdownMenuItem(text = { Text("WORK NOTE", style = label(n.primary, 13)) },
+                        onClick = { newMenu = false; newNote("work") })
+                    DropdownMenuItem(text = { Text("PERSONAL NOTE", style = label(n.primary, 13)) },
+                        onClick = { newMenu = false; newNote("personal") })
+                }
+            }
+            NPill(if (edgeOn) "Edge: on" else "Edge: off", { edgeOn = Edge.toggle(context) }, Modifier.weight(1f))
         }
     }
 
     if (syncOpen) SyncDialog(onClose = { syncOpen = false })
 
-    toDelete?.let { n ->
-        AlertDialog(
-            onDismissRequest = { toDelete = null },
-            title = { Text("Delete this note?") },
-            text = { Text("This can't be undone.") },
-            confirmButton = { TextButton(onClick = { NotesStore.delete(n.id); toDelete = null }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Cancel") } },
-        )
+    toDelete?.let { note ->
+        NDialog(
+            title = "Delete this note?",
+            onDismiss = { toDelete = null },
+            confirm = { NPill("Delete", { NotesStore.delete(note.id); toDelete = null }, danger = true, small = true) },
+            dismiss = { NPill("Cancel", { toDelete = null }, small = true) },
+        ) { Text("It goes from your phone and your computer. This can't be undone.", fontFamily = Grotesk, color = n.secondary) }
     }
 }
 
 @Composable
-private fun SectionRow(name: String, icon: ImageVector, count: Int, open: Boolean, onToggle: () -> Unit, onAdd: () -> Unit) {
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(if (open) Icons.Outlined.ExpandMore else Icons.Outlined.ChevronRight, contentDescription = null,
-            tint = muted, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(10.dp))
-        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(10.dp))
-        Text(name, fontWeight = FontWeight.Medium, fontSize = 16.sp, modifier = Modifier.weight(1f))
-        Text("$count note" + if (count == 1) "" else "s", color = muted, fontSize = 12.sp)
-        IconButton(onClick = onAdd) { Icon(Icons.Outlined.Add, contentDescription = "New ${name.lowercase()} note", tint = muted) }
+private fun SectionRow(name: String, count: Int, open: Boolean, onToggle: () -> Unit, onAdd: () -> Unit) {
+    val n = LocalN.current
+    Row(Modifier.fillMaxWidth().padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.weight(1f).clip(CircleShape).clickable(onClickLabel = if (open) "Fold $name" else "Open $name", onClick = onToggle)
+                .padding(vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(if (open) NIcons.Down else NIcons.Right, contentDescription = null, tint = n.primary,
+                modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(name, style = label(n.primary))
+            Spacer(Modifier.width(8.dp))
+            Text(count.toString().padStart(2, '0'), style = label(n.disabled))
+        }
+        NIconButton(NIcons.Plus, "New ${name.lowercase()} note", onAdd, size = 18.dp)
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun NoteRow(note: Note, onOpen: () -> Unit, onPin: () -> Unit, onMove: () -> Unit, onDelete: () -> Unit) {
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 46.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(noteColor(note.color).strip))
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(note.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp)
-            if (note.subtitle.isNotEmpty()) {
-                Text(note.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = muted)
+    val n = LocalN.current
+    var menu by remember { mutableStateOf(false) }
+    val (done, total) = taskCount(note.text)
+    Column {
+        HorizontalDivider(color = n.border)
+        Box {
+            Row(
+                Modifier.fillMaxWidth()
+                    .combinedClickable(onClick = onOpen, onLongClick = { menu = true }, onLongClickLabel = "More actions")
+                    .padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(note.title, fontFamily = Grotesk, fontSize = 16.sp, color = n.display,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (note.subtitle.isNotEmpty()) {
+                        Text(note.subtitle, fontFamily = Grotesk, fontSize = 14.sp, color = n.secondary,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                    }
+                }
+                if (total > 0) {
+                    Spacer(Modifier.width(12.dp))
+                    Text("$done/$total", fontFamily = Mono, fontSize = 12.sp, color = n.secondary)
+                }
+                if (note.pinned) {
+                    Spacer(Modifier.width(10.dp))
+                    Icon(NIcons.Pin, contentDescription = "Pinned on screen", tint = n.primary, modifier = Modifier.size(16.dp))
+                }
             }
-        }
-        IconButton(onClick = onPin, modifier = Modifier.alpha(if (note.pinned) 1f else 0.55f)) {
-            Icon(Icons.Outlined.PushPin, contentDescription = if (note.pinned) "Unpin from screen" else "Pin on screen")
-        }
-        IconButton(onClick = onMove, modifier = Modifier.alpha(0.55f)) {
-            Icon(Icons.Outlined.SwapHoriz,
-                contentDescription = if (note.section == "work") "Move to Personal" else "Move to Work")
-        }
-        IconButton(onClick = onDelete, modifier = Modifier.alpha(0.55f)) {
-            Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete this note")
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = n.surface) {
+                DropdownMenuItem(
+                    text = { Text(if (note.pinned) "UNPIN FROM SCREEN" else "PIN ON SCREEN", style = label(n.primary, 13)) },
+                    leadingIcon = { Icon(NIcons.Pin, null, tint = n.primary, modifier = Modifier.size(18.dp)) },
+                    onClick = { menu = false; onPin() })
+                DropdownMenuItem(
+                    text = { Text(if (note.section == "work") "MOVE TO PERSONAL" else "MOVE TO WORK", style = label(n.primary, 13)) },
+                    leadingIcon = { Icon(NIcons.Swap, null, tint = n.primary, modifier = Modifier.size(18.dp)) },
+                    onClick = { menu = false; onMove() })
+                DropdownMenuItem(
+                    text = { Text("DELETE", style = label(n.red, 13)) },
+                    leadingIcon = { Icon(NIcons.Trash, null, tint = n.red, modifier = Modifier.size(18.dp)) },
+                    onClick = { menu = false; onDelete() })
+            }
         }
     }
 }
 
+/** An underlined text box with a small capital label above it. */
+@Composable
+private fun NField(title: String, value: String, onChange: (String) -> Unit, password: Boolean = false, email: Boolean = false) {
+    val n = LocalN.current
+    Column(Modifier.fillMaxWidth()) {
+        Text(title.uppercase(), style = label(n.secondary))
+        BasicTextField(
+            value, onChange, singleLine = true,
+            textStyle = TextStyle(fontFamily = Grotesk, fontSize = 16.sp, color = n.primary),
+            cursorBrush = SolidColor(n.primary),
+            visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
+            keyboardOptions = KeyboardOptions(keyboardType = when {
+                password -> KeyboardType.Password; email -> KeyboardType.Email; else -> KeyboardType.Text
+            }),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        )
+        HorizontalDivider(color = n.borderStrong)
+    }
+}
 
 @Composable
 private fun SyncDialog(onClose: () -> Unit) {
+    val n = LocalN.current
     val signedIn by Sync.email.collectAsState()
     val status by Sync.status.collectAsState()
     val scope = rememberCoroutineScope()
@@ -226,13 +297,18 @@ private fun SyncDialog(onClose: () -> Unit) {
     var working by remember { mutableStateOf(false) }
 
     if (signedIn != null) {
-        AlertDialog(
-            onDismissRequest = onClose,
-            title = { Text("Sync") },
-            text = { Column { Text("Signed in as $signedIn"); Spacer(Modifier.height(6.dp)); Text(status, fontSize = 13.sp) } },
-            confirmButton = { TextButton(onClick = { Sync.kick(); onClose() }) { Text("Sync now") } },
-            dismissButton = { TextButton(onClick = { Sync.signOut(); onClose() }) { Text("Sign out") } },
-        )
+        NDialog(
+            title = "Sync",
+            onDismiss = onClose,
+            confirm = { NPill("Sync now", { Sync.kick(); onClose() }, primary = true, small = true) },
+            dismiss = { NPill("Sign out", { Sync.signOut(); onClose() }, small = true) },
+        ) {
+            Column {
+                Text("Signed in as $signedIn", fontFamily = Grotesk, color = n.primary)
+                Spacer(Modifier.height(8.dp))
+                Text("[" + status.uppercase() + "]", style = label(n.secondary))
+            }
+        }
         return
     }
 
@@ -242,7 +318,7 @@ private fun SyncDialog(onClose: () -> Unit) {
             return
         }
         working = true
-        message = "Working…"
+        message = "[WORKING…]"
         scope.launch {
             val err = Sync.signIn(email.trim(), password, create)
             working = false
@@ -250,23 +326,18 @@ private fun SyncDialog(onClose: () -> Unit) {
         }
     }
 
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text("Sync with your computer") },
-        text = {
-            Column {
-                Text("Use the same email and password on your computer. First time? Type them and tap Create account.", fontSize = 13.sp)
-                Spacer(Modifier.height(10.dp))
-                OutlinedTextField(email, { email = it }, label = { Text("Email") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
-                Spacer(Modifier.height(6.dp))
-                OutlinedTextField(password, { password = it }, label = { Text("Password") }, singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-                if (message.isNotEmpty()) { Spacer(Modifier.height(8.dp)); Text(message, fontSize = 13.sp) }
-            }
-        },
-        confirmButton = { TextButton(enabled = !working, onClick = { go(false) }) { Text("Sign in") } },
-        dismissButton = { TextButton(enabled = !working, onClick = { go(true) }) { Text("Create account") } },
-    )
+    NDialog(
+        title = "Sync with your computer",
+        onDismiss = onClose,
+        confirm = { NPill("Sign in", { go(false) }, primary = true, small = true, enabled = !working) },
+        dismiss = { NPill("Create account", { go(true) }, small = true, enabled = !working) },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("Use the same email and password on your computer. First time? Type them and tap Create account.",
+                fontFamily = Grotesk, fontSize = 14.sp, color = n.secondary)
+            NField("Email", email, { email = it }, email = true)
+            NField("Password", password, { password = it }, password = true)
+            if (message.isNotEmpty()) Text(message, fontFamily = Grotesk, fontSize = 14.sp, color = n.primary)
+        }
+    }
 }

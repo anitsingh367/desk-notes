@@ -42,7 +42,15 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.appwidget.updateAll
 import io.anit.desknotes.data.NotesStore
 import io.anit.desknotes.ui.DeskNotesTheme
-import io.anit.desknotes.ui.noteColor
+import io.anit.desknotes.ui.Grotesk
+import io.anit.desknotes.ui.LocalN
+import io.anit.desknotes.ui.NPill
+import io.anit.desknotes.ui.label
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.Alignment
 import kotlinx.coroutines.launch
 
 /** Shown when a widget is added (or long-pressed > Reconfigure):
@@ -65,42 +73,51 @@ class WidgetConfigActivity : ComponentActivity() {
                 var sx by remember { mutableIntStateOf(start.first) }
                 var sy by remember { mutableIntStateOf(start.second) }
                 val scope = rememberCoroutineScope()
-                val muted = MaterialTheme.colorScheme.onSurfaceVariant
+                val n = LocalN.current
 
                 Column(
-                    Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-                        .statusBarsPadding().navigationBarsPadding().padding(16.dp),
+                    Modifier.fillMaxSize().background(n.bg)
+                        .statusBarsPadding().navigationBarsPadding().padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text("Which note should this widget show?", fontSize = 18.sp, fontWeight = FontWeight.Medium)
-                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("WIDGET", style = label(n.secondary))
+                    Text("Which note should it show?", fontFamily = Grotesk, fontSize = 22.sp,
+                        fontWeight = FontWeight.Medium, color = n.display)
+                    LazyColumn(Modifier.weight(1f)) {
                         if (notes.isEmpty()) item {
-                            Text("No notes yet. A new empty note will be made for this widget.", color = muted)
+                            Text("No notes yet. A new empty note will be made for this widget.",
+                                fontFamily = Grotesk, color = n.secondary)
                         }
-                        items(notes, key = { it.id }) { n ->
-                            val c = noteColor(n.color)
+                        items(notes, key = { it.id }) { note ->
+                            val on = chosen == note.id
+                            HorizontalDivider(color = n.border)
                             Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(c.paper)
-                                    .border(if (chosen == n.id) 3.dp else 0.dp, c.ink, RoundedCornerShape(8.dp))
-                                    .clickable { chosen = n.id }.padding(14.dp)
+                                Modifier.fillMaxWidth().clickable { chosen = note.id }.padding(vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(n.title, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f))
-                                Text(if (n.section == "work") "Work" else "Personal", color = c.ink.copy(alpha = 0.6f), fontSize = 12.sp)
+                                Box(Modifier.size(10.dp).clip(CircleShape)
+                                    .background(if (on) n.display else Color.Transparent)
+                                    .border(1.dp, if (on) n.display else n.borderStrong, CircleShape))
+                                Spacer(Modifier.width(12.dp))
+                                Text(note.title, fontFamily = Grotesk, fontSize = 16.sp,
+                                    color = if (on) n.display else n.primary, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                Text(if (note.section == "work") "WORK" else "PERSONAL", style = label(n.disabled))
                             }
                         }
                     }
-                    Text("Where should the note sit inside the widget? (paper style)", color = muted, fontSize = 13.sp)
+                    Text("WHERE IT SITS INSIDE THE WIDGET", style = label(n.secondary))
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         for (y in 0..2) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             for (x in 0..2) Box(
                                 Modifier.size(44.dp).clip(RoundedCornerShape(8.dp))
-                                    .background(if (x == sx && y == sy) Color(0xFFF5E57A) else MaterialTheme.colorScheme.surfaceVariant)
+                                    .background(if (x == sx && y == sy) n.display else Color.Transparent)
+                                    .border(1.dp, if (x == sx && y == sy) n.display else n.borderStrong, RoundedCornerShape(8.dp))
                                     .clickable { sx = x; sy = y }
                             )
                         }
                     }
-                    Button(onClick = {
+                    NPill("Done", onClick = {
                         val id = chosen ?: NotesStore.create().id
                         WidgetPrefs.save(this@WidgetConfigActivity, widget, id, sx, sy)
                         scope.launch {
@@ -109,7 +126,7 @@ class WidgetConfigActivity : ComponentActivity() {
                             setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widget))
                             finish()
                         }
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Done") }
+                    }, modifier = Modifier.fillMaxWidth(), primary = true)
                 }
             }
         }

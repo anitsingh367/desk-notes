@@ -50,7 +50,12 @@ import io.anit.desknotes.R
 import io.anit.desknotes.data.Markdown
 import io.anit.desknotes.data.Note
 import io.anit.desknotes.data.NotesStore
-import io.anit.desknotes.ui.noteColor
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
+import androidx.core.content.res.ResourcesCompat
+import androidx.glance.color.ColorProvider
 
 /** Which note each widget shows, and where the note sits inside it. */
 object WidgetPrefs {
@@ -107,7 +112,41 @@ abstract class NoteWidget : GlanceAppWidget() {
     abstract fun Draw(context: Context, widget: Int, note: Note?)
 }
 
-/** Paper sticky note: note colour, red pin, folded corner, tickable boxes. */
+// Nothing palette for widgets: follows the phone's light / dark setting.
+private val W_BG = ColorProvider(day = Color(0xFFFFFFFF), night = Color(0xFF111111))
+private val W_TEXT = ColorProvider(day = Color(0xFF1A1A1A), night = Color(0xFFE8E8E8))
+private val W_DISPLAY = ColorProvider(day = Color(0xFF000000), night = Color(0xFFFFFFFF))
+private val W_MUTED = ColorProvider(day = Color(0xFF666666), night = Color(0xFF999999))
+private val W_FADED = ColorProvider(day = Color(0xFF999999), night = Color(0xFF666666))
+private val W_RED = ColorProvider(day = Color(0xFFD71921), night = Color(0xFFD71921))
+
+private fun labelStyle(color: ColorProvider = W_MUTED) =
+    TextStyle(color = color, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+
+private fun counts(note: Note): Pair<Int, Int> {
+    val checks = Markdown.lines(note.text).filter { it.kind == Markdown.Kind.CHECK }
+    return checks.count { it.checked } to checks.size
+}
+
+/** Widgets can't load fonts, so the dotted number is drawn into a picture
+ *  with the Doto font (white; tinted to fit light or dark). */
+private fun dotNumber(context: Context, text: String, heightDp: Int): Bitmap {
+    val px = heightDp * context.resources.displayMetrics.density
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = ResourcesCompat.getFont(context, R.font.doto)
+        textSize = px * 1.25f
+        color = android.graphics.Color.WHITE
+    }
+    val bounds = Rect()
+    paint.getTextBounds(text, 0, text.length, bounds)
+    val w = maxOf(1, bounds.width() + 4)
+    val h = maxOf(1, bounds.height() + 4)
+    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    Canvas(bmp).drawText(text, -bounds.left + 2f, -bounds.top + 2f, paint)
+    return bmp
+}
+
+/** The note widget: a flat tile with the note's tick boxes. */
 class PaperWidget : NoteWidget() {
     @Composable
     override fun Draw(context: Context, widget: Int, note: Note?) {
@@ -118,78 +157,64 @@ class PaperWidget : NoteWidget() {
                 start = nudge[sx].dp, end = nudge[2 - sx].dp, top = nudge[sy].dp, bottom = nudge[2 - sy].dp
             )
         ) {
-            if (note == null) {
-                Box(
-                    GlanceModifier.fillMaxSize().cornerRadius(6.dp).background(Color(0xFFFFF59A))
-                        .clickable(configure(context, widget)),
-                    contentAlignment = Alignment.Center
-                ) { Text("Tap to choose a note", style = TextStyle(color = ColorProvider(Color(0xFF2B2A26)))) }
-                return@Box
-            }
-            val c = noteColor(note.color)
-            val ink = ColorProvider(c.ink)
-            Box(GlanceModifier.fillMaxSize().cornerRadius(6.dp).background(c.paper)) {
-                Column(GlanceModifier.fillMaxSize().padding(start = 14.dp, end = 12.dp, top = 16.dp, bottom = 8.dp)) {
-                    Text(
-                        note.title,
-                        style = TextStyle(color = ink, fontSize = 20.sp, fontFamily = FontFamily.Cursive, fontWeight = FontWeight.Bold),
-                        maxLines = 1,
-                        modifier = GlanceModifier.fillMaxWidth().clickable(openNote(context, note.id))
-                    )
-                    Spacer(GlanceModifier.height(4.dp))
-                    NoteLines(context, note, c.ink, c.ink.copy(alpha = 0.45f), 14)
+            Box(GlanceModifier.fillMaxSize().cornerRadius(24.dp).background(W_BG)) {
+                if (note == null) {
+                    Box(GlanceModifier.fillMaxSize().clickable(configure(context, widget)), contentAlignment = Alignment.Center) {
+                        Text("TAP TO CHOOSE A NOTE", style = labelStyle())
+                    }
+                    return@Box
                 }
-                Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
-                    Image(ImageProvider(R.drawable.widget_fold), contentDescription = null,
-                        modifier = GlanceModifier.size(22.dp))
-                }
-                Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                    Image(ImageProvider(R.drawable.widget_pin), contentDescription = null,
-                        modifier = GlanceModifier.size(16.dp))
+                val (done, total) = counts(note)
+                Column(GlanceModifier.fillMaxSize().padding(start = 18.dp, end = 14.dp, top = 16.dp, bottom = 8.dp)) {
+                    Row(GlanceModifier.fillMaxWidth().clickable(openNote(context, note.id)),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(note.title.uppercase(), style = labelStyle(), maxLines = 1, modifier = GlanceModifier.defaultWeight())
+                        if (total > 0) Text("$done/$total", style = labelStyle())
+                    }
+                    Spacer(GlanceModifier.height(6.dp))
+                    NoteLines(context, note, 14)
                 }
             }
         }
     }
 }
 
-/** Nothing style: black card, monospace capitals, red count of open tasks. */
+/** The counter widget: a big dotted number of open tasks. */
 class NothingWidget : NoteWidget() {
     @Composable
     override fun Draw(context: Context, widget: Int, note: Note?) {
-        val white = Color(0xFFF2F1EC)
         Box(
-            GlanceModifier.fillMaxSize().cornerRadius(28.dp).background(Color(0xFF0D0D0D)).padding(16.dp)
+            GlanceModifier.fillMaxSize().cornerRadius(24.dp).background(W_BG).padding(18.dp)
                 .clickable(if (note == null) configure(context, widget) else openNote(context, note.id))
         ) {
             if (note == null) {
-                Text("TAP TO CHOOSE A NOTE", style = TextStyle(color = ColorProvider(white), fontFamily = FontFamily.Monospace))
+                Text("TAP TO CHOOSE A NOTE", style = labelStyle())
                 return@Box
             }
-            val open = Markdown.lines(note.text).count { it.kind == Markdown.Kind.CHECK && !it.checked }
+            val (done, total) = counts(note)
+            val open = total - done
             Column(GlanceModifier.fillMaxSize()) {
                 Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        note.title.uppercase(),
-                        style = TextStyle(color = ColorProvider(white), fontSize = 16.sp, fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold),
-                        maxLines = 1, modifier = GlanceModifier.defaultWeight()
-                    )
-                    if (open > 0) Text(
-                        "$open",
-                        style = TextStyle(color = ColorProvider(Color(0xFFFF4B3E)), fontSize = 16.sp,
-                            fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-                    )
+                    Text(note.title.uppercase(), style = labelStyle(), maxLines = 1, modifier = GlanceModifier.defaultWeight())
+                    if (open > 0) Box(GlanceModifier.size(8.dp).cornerRadius(4.dp).background(W_RED)) {}
                 }
-                Spacer(GlanceModifier.height(8.dp))
-                NoteLines(context, note, Color(0xFFD8D6CF), Color(0xFF6F6E69), 13)
+                Spacer(GlanceModifier.defaultWeight())
+                Image(
+                    ImageProvider(dotNumber(context, open.toString(), 56)),
+                    contentDescription = "$open open tasks",
+                    colorFilter = ColorFilter.tint(W_DISPLAY),
+                    modifier = GlanceModifier.height(56.dp),
+                )
+                Spacer(GlanceModifier.height(6.dp))
+                Text(if (total == 0) "NO TASKS" else if (open == 1) "OPEN TASK" else "OPEN TASKS", style = labelStyle())
             }
         }
     }
 }
 
-/** The note's lines (after the title); checkbox lines can be ticked. */
+/** The note's lines (after the title); tick boxes can be ticked. */
 @Composable
-private fun NoteLines(context: Context, note: Note, ink: Color, faded: Color, size: Int) {
+private fun NoteLines(context: Context, note: Note, size: Int) {
     val lines = Markdown.lines(note.text)
     val firstReal = lines.indexOfFirst { it.plain.isNotBlank() }
     val rows = lines.withIndex().filter { (i, l) -> i != firstReal && l.plain.isNotBlank() }
@@ -202,27 +227,28 @@ private fun NoteLines(context: Context, note: Note, ink: Color, faded: Color, si
                     onCheckedChange = actionRunCallback<ToggleCheckAction>(actionParametersOf(KEY_NOTE to note.id, KEY_LINE to i)),
                     text = l.plain,
                     style = TextStyle(
-                        color = ColorProvider(if (l.checked) faded else ink), fontSize = size.sp,
+                        color = if (l.checked) W_FADED else W_TEXT, fontSize = size.sp,
                         textDecoration = if (l.checked) TextDecoration.LineThrough else TextDecoration.None
                     ),
-                    colors = CheckboxDefaults.colors(checkedColor = ColorProvider(faded), uncheckedColor = ColorProvider(ink)),
+                    colors = CheckboxDefaults.colors(checkedColor = W_DISPLAY, uncheckedColor = W_MUTED),
                     maxLines = 2,
                     modifier = GlanceModifier.padding(start = indent)
                 )
                 else -> {
                     val mark = when (l.kind) {
-                        Markdown.Kind.BULLET -> "•  "
+                        Markdown.Kind.BULLET -> "—  "
                         Markdown.Kind.NUM -> "${l.num}.  "
                         else -> ""
                     }
                     Text(
                         mark + l.plain,
                         style = TextStyle(
-                            color = ColorProvider(ink), fontSize = (if (l.heading > 0) size + 3 else size).sp,
-                            fontWeight = if (l.heading > 0) FontWeight.Bold else FontWeight.Normal
+                            color = if (l.heading > 0) W_DISPLAY else W_TEXT,
+                            fontSize = (if (l.heading > 0) size + 3 else size).sp,
+                            fontWeight = if (l.heading > 0) FontWeight.Medium else FontWeight.Normal
                         ),
                         maxLines = 3,
-                        modifier = GlanceModifier.fillMaxWidth().padding(start = indent, top = 2.dp, bottom = 2.dp)
+                        modifier = GlanceModifier.fillMaxWidth().padding(start = indent, top = 3.dp, bottom = 3.dp)
                             .clickable(openNote(context, note.id))
                     )
                 }

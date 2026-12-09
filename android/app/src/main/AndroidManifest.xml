@@ -61,7 +61,7 @@
         <receiver
             android:name=".widget.PaperWidgetReceiver"
             android:exported="true"
-            android:label="Sticky note">
+            android:label="Note">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -73,7 +73,7 @@
         <receiver
             android:name=".widget.NothingWidgetReceiver"
             android:exported="true"
-            android:label="Note (Nothing style)">
+            android:label="Task count">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

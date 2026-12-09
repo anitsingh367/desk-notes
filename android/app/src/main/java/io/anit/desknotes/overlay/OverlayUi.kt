@@ -32,6 +32,9 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,34 +62,40 @@ import androidx.compose.ui.unit.sp
 import io.anit.desknotes.data.Markdown
 import io.anit.desknotes.data.Note
 import io.anit.desknotes.data.NotesStore
-import io.anit.desknotes.ui.noteColor
-
-private val PANEL = Color(0xFF262624)
-private val PANEL_TEXT = Color(0xFFF5F4EF)
-private val PANEL_MUTED = Color(0xFFA3A29C)
+import io.anit.desknotes.ui.Grotesk
+import io.anit.desknotes.ui.LocalN
+import io.anit.desknotes.ui.Mono
+import io.anit.desknotes.ui.NCheck
+import io.anit.desknotes.ui.NIconButton
+import io.anit.desknotes.ui.NIcons
+import io.anit.desknotes.ui.label
+import io.anit.desknotes.ui.taskCount
+import androidx.compose.foundation.border
 
 /** The drawer that slides in from the right edge over any app. */
 @Composable
 fun DrawerPanel(onClose: () -> Unit, onOpenNote: (String) -> Unit, onPin: (Note) -> Unit) {
+    val n = LocalN.current
     val notes by NotesStore.notes.collectAsState()
     var tab by remember { mutableStateOf("work") }
     val shown = remember { MutableTransitionState(false).apply { targetState = true } }
     val none = remember { MutableInteractionSource() }
 
     Box(
-        Modifier.fillMaxSize().background(Color(0x59000000))
+        Modifier.fillMaxSize().background(Color(0xCC000000))
             .clickable(interactionSource = none, indication = null, onClick = onClose)
     ) {
         AnimatedVisibility(
             visibleState = shown,
-            enter = slideInHorizontally { it },
-            exit = slideOutHorizontally { it },
+            enter = slideInHorizontally(tween(220, easing = LinearOutSlowInEasing)) { it },
+            exit = slideOutHorizontally(tween(160)) { it },
             modifier = Modifier.align(Alignment.CenterEnd)
         ) {
             Column(
-                Modifier.width(300.dp).fillMaxHeight(0.86f)
-                    .clip(RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp))
-                    .background(PANEL)
+                Modifier.width(310.dp).fillMaxHeight(0.86f)
+                    .clip(RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp))
+                    .background(n.bg)
+                    .border(1.dp, n.borderStrong, RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp))
                     .clickable(interactionSource = none, indication = null) {}
                     .pointerInput(Unit) {
                         var total = 0f
@@ -95,84 +104,82 @@ fun DrawerPanel(onClose: () -> Unit, onOpenNote: (String) -> Unit, onPin: (Note)
                             onDragEnd = { if (total > 80f) onClose() },
                         ) { _, dx -> total += dx }
                     }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(start = 18.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Desk Notes", color = PANEL_TEXT, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f))
-                    IconButton(onClick = {
-                        val n = NotesStore.create(section = tab)
-                        onOpenNote(n.id)
-                    }) { Icon(Icons.Outlined.Add, contentDescription = "New note", tint = PANEL_TEXT) }
+                    Text("DESK NOTES", style = label(n.secondary), modifier = Modifier.weight(1f))
+                    NIconButton(NIcons.Plus, "New note", {
+                        val note = NotesStore.create(section = tab)
+                        onOpenNote(note.id)
+                    }, size = 18.dp)
                 }
+                // Work / Personal switch
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF1C1C1B)).padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Modifier.padding(end = 10.dp, top = 6.dp, bottom = 8.dp).fillMaxWidth()
+                        .border(1.dp, n.borderStrong, RoundedCornerShape(999.dp)).padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    for ((key, label) in listOf("work" to "Work", "personal" to "Personal")) {
+                    for ((key, name) in listOf("work" to "WORK", "personal" to "PERSONAL")) {
                         val count = notes.count { it.section == key }
                         val on = tab == key
                         Box(
-                            Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(9.dp))
-                                .background(if (on) Color(0xFF3A3936) else Color.Transparent)
+                            Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(999.dp))
+                                .background(if (on) n.display else Color.Transparent)
                                 .clickable { tab = key },
                             contentAlignment = Alignment.Center
-                        ) { Text("$label · $count", color = if (on) PANEL_TEXT else PANEL_MUTED, fontSize = 13.sp) }
+                        ) { Text("$name $count", style = label(if (on) n.onDisplay else n.secondary)) }
                     }
                 }
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.weight(1f)) {
+                LazyColumn(Modifier.weight(1f).padding(end = 10.dp)) {
                     items(notes.filter { it.section == tab }, key = { it.id }) { note ->
-                        NoteCard(note, maxLines = 6, onOpen = { onOpenNote(note.id) }, trailing = {
-                            IconButton(onClick = { onPin(note) }, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Outlined.PushPin,
-                                    contentDescription = if (note.pinned) "Unpin from screen" else "Pin on screen",
-                                    tint = noteColor(note.color).ink.copy(alpha = if (note.pinned) 1f else 0.45f),
-                                    modifier = Modifier.size(18.dp))
-                            }
+                        HorizontalDivider(color = n.border)
+                        NoteCard(note, maxLines = 5, onOpen = { onOpenNote(note.id) }, trailing = {
+                            NIconButton(NIcons.Pin, if (note.pinned) "Unpin from screen" else "Pin on screen",
+                                { onPin(note) }, tint = if (note.pinned) n.display else n.disabled, size = 18.dp)
                         })
                     }
                 }
-                Text("Swipe right to close · Pin a note to keep it on screen", color = PANEL_MUTED, fontSize = 12.sp,
-                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
+                Text("SWIPE RIGHT TO CLOSE", style = label(n.disabled),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
             }
         }
     }
 }
 
-/** A paper note card: title in handwriting, then lines with tickable boxes. */
+/** A note: title, then lines with tickable square boxes. */
 @Composable
 fun NoteCard(note: Note, maxLines: Int, onOpen: () -> Unit, trailing: @Composable () -> Unit = {}, modifier: Modifier = Modifier) {
-    val c = noteColor(note.color)
+    val n = LocalN.current
     val lines = Markdown.lines(note.text)
     val firstReal = lines.indexOfFirst { it.plain.isNotBlank() }
-    Column(
-        modifier.fillMaxWidth().shadow(4.dp, RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp))
-            .background(c.paper).clickable(onClick = onOpen).padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 12.dp)
-    ) {
+    val (done, total) = taskCount(note.text)
+    Column(modifier.fillMaxWidth().clickable(onClick = onOpen).padding(vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(note.title, fontFamily = FontFamily.Cursive, fontSize = 21.sp, color = c.ink,
+            Text(note.title, fontFamily = Grotesk, fontWeight = FontWeight.Medium, fontSize = 16.sp, color = n.display,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (total > 0) Text("$done/$total", fontFamily = Mono, fontSize = 12.sp, color = n.secondary,
+                modifier = Modifier.padding(start = 8.dp))
             trailing()
         }
         var shown = 0
         lines.forEachIndexed { i, l ->
             if (i == firstReal || l.plain.isBlank() || shown >= maxLines) return@forEachIndexed
             shown++
-            Row(Modifier.padding(start = (l.level * 12).dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(start = (l.level * 12).dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 when (l.kind) {
-                    Markdown.Kind.CHECK -> Icon(
-                        if (l.checked) Icons.Outlined.CheckBox else Icons.Outlined.CheckBoxOutlineBlank,
-                        contentDescription = if (l.checked) "Done, tap to untick" else "Tap to tick",
-                        tint = c.ink.copy(alpha = if (l.checked) 0.45f else 1f),
-                        modifier = Modifier.size(20.dp).clickable { NotesStore.toggleCheck(note.id, i) }
-                    )
-                    Markdown.Kind.BULLET -> Text("•", color = c.ink, fontSize = 13.sp)
-                    Markdown.Kind.NUM -> Text("${l.num}.", color = c.ink, fontSize = 13.sp)
+                    Markdown.Kind.CHECK -> Box(
+                        Modifier.size(24.dp).clickable(onClickLabel = if (l.checked) "Untick" else "Tick") {
+                            NotesStore.toggleCheck(note.id, i)
+                        },
+                        contentAlignment = Alignment.CenterStart,
+                    ) { NCheck(l.checked, 15.dp) }
+                    Markdown.Kind.BULLET -> Text("—", color = n.secondary, fontSize = 13.sp, modifier = Modifier.width(20.dp))
+                    Markdown.Kind.NUM -> Text("${l.num}.", color = n.secondary, fontFamily = Mono, fontSize = 12.sp,
+                        modifier = Modifier.width(20.dp))
                     Markdown.Kind.PLAIN -> {}
                 }
-                if (l.kind != Markdown.Kind.PLAIN) Spacer(Modifier.width(6.dp))
-                Text(Markdown.styled(l, c.ink, c.ink.copy(alpha = 0.45f)), fontSize = 13.sp, maxLines = 2,
+                if (l.kind != Markdown.Kind.PLAIN) Spacer(Modifier.width(4.dp))
+                Text(Markdown.styled(l, n.primary, n.disabled), fontFamily = Grotesk, fontSize = 14.sp, maxLines = 2,
                     overflow = TextOverflow.Ellipsis)
             }
         }
@@ -203,44 +210,42 @@ private fun Modifier.screenDrag(
     }
 }
 
-/** A note floating over other apps; drag the top strip to move it. */
+/** A note floating over other apps; drag the top line to move it. */
 @Composable
 fun PinnedNote(
     noteId: String, onDragStart: () -> Unit, onDrag: (Float, Float) -> Unit, onDragEnd: () -> Unit,
     onOpen: () -> Unit, onUnpin: () -> Unit,
 ) {
+    val n = LocalN.current
     val notes by NotesStore.notes.collectAsState()
     val note = notes.firstOrNull { it.id == noteId } ?: return
-    val c = noteColor(note.color)
     var small by remember { mutableStateOf(false) }
 
     if (small) {
         Box(
-            Modifier.padding(6.dp).size(46.dp).shadow(6.dp, CircleShape).clip(CircleShape).background(c.paper)
+            Modifier.padding(6.dp).size(46.dp).clip(CircleShape).background(n.bg).border(1.dp, n.borderStrong, CircleShape)
                 .screenDrag(onDragStart, onDrag, onDragEnd, onTap = { small = false }),
             contentAlignment = Alignment.Center
-        ) { Text(note.title.take(1).uppercase(), color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+        ) {
+            val (done, total) = taskCount(note.text)
+            if (total > done) Box(Modifier.size(8.dp).clip(CircleShape).background(n.red))
+            else Text(note.title.take(1).uppercase(), fontFamily = Mono, fontSize = 16.sp, color = n.display)
+        }
         return
     }
-    Column(Modifier.padding(10.dp).width(220.dp).rotate(-1.5f)) {
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)).background(c.strip),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        Modifier.padding(10.dp).width(220.dp).clip(shape).background(n.bg).border(1.dp, n.borderStrong, shape)
+            .padding(start = 14.dp, end = 4.dp, bottom = 8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.weight(1f).height(36.dp).screenDrag(onDragStart, onDrag, onDragEnd).padding(start = 12.dp),
+                Modifier.weight(1f).height(40.dp).screenDrag(onDragStart, onDrag, onDragEnd),
                 contentAlignment = Alignment.CenterStart
-            ) {
-                Box(Modifier.width(36.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(c.ink.copy(alpha = 0.25f)))
-            }
-            IconButton(onClick = { small = true }, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Outlined.Remove, contentDescription = "Shrink to a small dot", tint = c.ink, modifier = Modifier.size(18.dp))
-            }
-            IconButton(onClick = onUnpin, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Outlined.Close, contentDescription = "Unpin from screen", tint = c.ink, modifier = Modifier.size(18.dp))
-            }
+            ) { Text("PINNED", style = label(n.secondary)) }
+            NIconButton(NIcons.Minus, "Shrink to a small dot", { small = true }, n.secondary, size = 16.dp)
+            NIconButton(NIcons.Close, "Unpin from screen", onUnpin, n.secondary, size = 16.dp)
         }
-        NoteCard(note, maxLines = 8, onOpen = onOpen,
-            modifier = Modifier.clip(RoundedCornerShape(bottomStart = 6.dp, bottomEnd = 6.dp)))
+        NoteCard(note, maxLines = 8, onOpen = onOpen, modifier = Modifier.padding(end = 10.dp))
     }
 }

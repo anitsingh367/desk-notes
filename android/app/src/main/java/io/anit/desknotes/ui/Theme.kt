@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+
 package io.anit.desknotes.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -5,41 +7,102 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import io.anit.desknotes.R
 
-/** Note colours, the same as the desktop app: paper, header strip, ink. */
-data class NoteColor(val name: String, val paper: Color, val strip: Color, val ink: Color, val fold: Color)
-
-val NOTE_COLORS = listOf(
-    NoteColor("yellow", Color(0xFFFFF59A), Color(0xFFF5E57A), Color(0xFF2B2A26), Color(0xFFE3CC52)),
-    NoteColor("pink", Color(0xFFFFD6E5), Color(0xFFF7B3CC), Color(0xFF3A2A30), Color(0xFFE9A3BD)),
-    NoteColor("green", Color(0xFFD6F5D6), Color(0xFFB0E3B0), Color(0xFF1F3320), Color(0xFF9CD29C)),
-    NoteColor("blue", Color(0xFFD6E9FF), Color(0xFFB0D0F5), Color(0xFF1F2B3A), Color(0xFF9DC0EA)),
-    NoteColor("purple", Color(0xFFE8DCFF), Color(0xFFCFBDF5), Color(0xFF2C2340), Color(0xFFBCA7EC)),
-    NoteColor("orange", Color(0xFFFFE2C2), Color(0xFFF7C795), Color(0xFF3A2A1A), Color(0xFFEDB780)),
-    NoteColor("white", Color(0xFFFAFAFA), Color(0xFFE3E3E3), Color(0xFF222222), Color(0xFFD5D5D5)),
+/**
+ * The Nothing look: black and white, one red for "look here", flat surfaces
+ * with thin borders, dot-matrix numbers, monospace capital labels.
+ * Nothing's own fonts aren't free, so these are close free ones:
+ * Doto (dots), Space Grotesk (text), Space Mono (labels).
+ */
+data class NPalette(
+    val bg: Color,          // the page
+    val surface: Color,     // cards, widgets, the back button
+    val raised: Color,      // pressed / selected
+    val border: Color,      // dividers
+    val borderStrong: Color,// outlines of buttons and boxes
+    val disabled: Color,
+    val secondary: Color,
+    val primary: Color,     // normal text
+    val display: Color,     // headings, the white button
+    val onDisplay: Color,   // text on the white button
+    val red: Color = Color(0xFFD71921),
 )
 
-fun noteColor(name: String): NoteColor = NOTE_COLORS.firstOrNull { it.name == name } ?: NOTE_COLORS[0]
+val NDark = NPalette(
+    bg = Color(0xFF000000), surface = Color(0xFF111111), raised = Color(0xFF1A1A1A),
+    border = Color(0xFF222222), borderStrong = Color(0xFF333333), disabled = Color(0xFF666666),
+    secondary = Color(0xFF999999), primary = Color(0xFFE8E8E8), display = Color(0xFFFFFFFF),
+    onDisplay = Color(0xFF000000),
+)
 
-/** The calm Notes Manager palette (the look Anit picked for the desktop). */
-object Calm {
-    val darkBg = Color(0xFF262624)
-    val darkField = Color(0xFF1F1E1D)
-    val lightBg = Color(0xFFFAF9F5)
-}
+val NLight = NPalette(
+    bg = Color(0xFFF5F5F5), surface = Color(0xFFFFFFFF), raised = Color(0xFFF0F0F0),
+    border = Color(0xFFE8E8E8), borderStrong = Color(0xFFCCCCCC), disabled = Color(0xFF999999),
+    secondary = Color(0xFF666666), primary = Color(0xFF1A1A1A), display = Color(0xFF000000),
+    onDisplay = Color(0xFFFFFFFF),
+)
+
+val LocalN = staticCompositionLocalOf { NDark }
+
+/** Dot-matrix: big numbers and the odd headline only. */
+val Dot = FontFamily(
+    Font(R.font.doto, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(800))),
+)
+
+/** Note text. */
+val Grotesk = FontFamily(
+    Font(R.font.space_grotesk, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
+    Font(R.font.space_grotesk, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
+    Font(R.font.space_grotesk, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
+)
+
+/** Small capital labels, buttons, numbers in lists. */
+val Mono = FontFamily(
+    Font(R.font.space_mono, FontWeight.Normal),
+    Font(R.font.space_mono_bold, FontWeight.Bold),
+)
+
+/** An ALL CAPS label like "WORK" or "[SAVED]". */
+fun label(color: Color, size: Int = 11) = TextStyle(
+    fontFamily = Mono, fontSize = size.sp, letterSpacing = (size * 0.08f).sp, color = color,
+)
 
 @Composable
 fun DeskNotesTheme(content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
-    val scheme = if (dark) darkColorScheme(
-        background = Calm.darkBg, surface = Calm.darkBg, surfaceVariant = Color(0xFF30302E),
-        onBackground = Color(0xFFF5F4EF), onSurface = Color(0xFFF5F4EF), onSurfaceVariant = Color(0xFFA3A29C),
-        primary = Color(0xFFF5E57A), onPrimary = Color(0xFF2B2A26), outline = Color(0x38FFFFFF),
-    ) else lightColorScheme(
-        background = Calm.lightBg, surface = Calm.lightBg, surfaceVariant = Color(0xFFF0EEE6),
-        onBackground = Color(0xFF1F1E1D), onSurface = Color(0xFF1F1E1D), onSurfaceVariant = Color(0xFF73726C),
-        primary = Color(0xFF2B2A26), onPrimary = Color(0xFFFFF59A), outline = Color(0x38000000),
+    val n = if (dark) NDark else NLight
+    val base = if (dark) darkColorScheme() else lightColorScheme()
+    val scheme = base.copy(
+        background = n.bg, surface = n.surface, surfaceVariant = n.raised, surfaceContainer = n.surface,
+        surfaceContainerHigh = n.surface, surfaceContainerHighest = n.raised,
+        onBackground = n.primary, onSurface = n.primary, onSurfaceVariant = n.secondary,
+        primary = n.display, onPrimary = n.onDisplay, outline = n.borderStrong, outlineVariant = n.border,
+        error = n.red,
     )
-    MaterialTheme(colorScheme = scheme, content = content)
+    val type = MaterialTheme.typography.let { t ->
+        t.copy(
+            bodyLarge = t.bodyLarge.copy(fontFamily = Grotesk),
+            bodyMedium = t.bodyMedium.copy(fontFamily = Grotesk),
+            bodySmall = t.bodySmall.copy(fontFamily = Grotesk),
+            titleLarge = t.titleLarge.copy(fontFamily = Grotesk),
+            titleMedium = t.titleMedium.copy(fontFamily = Grotesk),
+            headlineSmall = t.headlineSmall.copy(fontFamily = Grotesk),
+            labelLarge = t.labelLarge.copy(fontFamily = Mono, letterSpacing = 0.8.sp),
+            labelMedium = t.labelMedium.copy(fontFamily = Mono),
+            labelSmall = t.labelSmall.copy(fontFamily = Mono),
+        )
+    }
+    CompositionLocalProvider(LocalN provides n) {
+        MaterialTheme(colorScheme = scheme, typography = type, content = content)
+    }
 }

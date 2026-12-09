@@ -80,7 +80,7 @@ class EdgeService : LifecycleService(), SavedStateRegistryOwner {
         val n: Notification = NotificationCompat.Builder(this, "edge")
             .setSmallIcon(io.anit.desknotes.R.drawable.ic_stat_note)
             .setContentTitle("Desk Notes is on your screen")
-            .setContentText("Swipe the yellow tab on the right edge to open your notes")
+            .setContentText("Tap the white tab on the right edge to open your notes")
             .setContentIntent(open)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)
@@ -122,14 +122,14 @@ class EdgeService : LifecycleService(), SavedStateRegistryOwner {
         if (handle != null) return
         val bar = View(this).apply {
             background = GradientDrawable().apply {
-                setColor(0xFFF5E57A.toInt())
-                cornerRadii = floatArrayOf(dp(6).toFloat(), dp(6).toFloat(), 0f, 0f, 0f, 0f, dp(6).toFloat(), dp(6).toFloat())
+                setColor(0xFFFFFFFF.toInt())
+                setStroke(dp(1), 0xFF333333.toInt())
+                cornerRadii = floatArrayOf(dp(4).toFloat(), dp(4).toFloat(), 0f, 0f, 0f, 0f, dp(4).toFloat(), dp(4).toFloat())
             }
-            elevation = dp(4).toFloat()
         }
         val box = FrameLayout(this).apply {
             contentDescription = "Open Desk Notes drawer"
-            addView(bar, FrameLayout.LayoutParams(dp(8), dp(96), Gravity.END or Gravity.CENTER_VERTICAL))
+            addView(bar, FrameLayout.LayoutParams(dp(6), dp(88), Gravity.END or Gravity.CENTER_VERTICAL))
         }
         val prefs = getSharedPreferences("edge", 0)
         val lp = WindowManager.LayoutParams(

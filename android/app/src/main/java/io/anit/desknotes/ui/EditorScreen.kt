@@ -72,24 +72,27 @@ import io.anit.desknotes.data.Markdown
 import io.anit.desknotes.data.NotesStore
 import io.anit.desknotes.overlay.Edge
 import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import androidx.compose.material3.HorizontalDivider
 
 @Composable
 fun EditorScreen(noteId: String, onBack: () -> Unit) {
     val context = LocalContext.current
+    val n = LocalN.current
     val notes by NotesStore.notes.collectAsState()
     val note = notes.firstOrNull { it.id == noteId }
     if (note == null) {
         LaunchedEffect(Unit) { onBack() }
         return
     }
-    val colors = noteColor(note.color)
     var editing by remember(noteId) { mutableStateOf(note.text.isBlank()) }
     var value by remember(noteId) { mutableStateOf(TextFieldValue(note.text, TextRange(note.text.length))) }
-    var palette by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
 
-    // Outside changes (a tick from the widget, drawer or a pinned note) are
-    // taken in whenever there is no unsaved typing.
+    // Outside changes (a tick from the widget, drawer, a pinned note or the
+    // computer) are taken in whenever there is no unsaved typing.
     var saved by remember(noteId) { mutableStateOf(note.text) }
     LaunchedEffect(note.text) {
         if (note.text != saved && value.text == saved) {
@@ -109,68 +112,54 @@ fun EditorScreen(noteId: String, onBack: () -> Unit) {
     val activity = context as? Activity
     DisposableEffect(noteId) {
         onDispose {
-            val n = NotesStore.get(noteId)
-            if (n != null && n.text != latest) NotesStore.setText(noteId, latest)
+            val n0 = NotesStore.get(noteId)
+            if (n0 != null && n0.text != latest) NotesStore.setText(noteId, latest)
             val rotating = activity?.isChangingConfigurations == true
-            if (n != null && latest.isBlank() && !n.pinned && !rotating) NotesStore.delete(noteId)
+            if (n0 != null && latest.isBlank() && !n0.pinned && !rotating) NotesStore.delete(noteId)
         }
     }
     LaunchedEffect(editing) { if (editing) { delay(50); runCatching { focus.requestFocus() } } }
 
-    Column(Modifier.fillMaxSize().background(colors.paper).statusBarsPadding().navigationBarsPadding().imePadding()) {
-        // ---- top strip
+    val time = remember(note.updated) { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(note.updated)) }
+    val state = if (value.text == note.text) "[SAVED]" else "[SAVING…]"
+
+    Column(Modifier.fillMaxSize().background(n.bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
+        // ---- top bar: back, Work/Personal, pin, share, edit
         Row(
-            Modifier.fillMaxWidth().background(colors.strip).padding(horizontal = 4.dp),
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back to all notes", tint = colors.ink)
-            }
-            TextButton(onClick = {
+            NCircleButton(NIcons.Back, "Back to all notes", onBack)
+            Spacer(Modifier.width(8.dp))
+            NPill(if (note.section == "work") "Work" else "Personal", {
                 NotesStore.update(noteId) { it.copy(section = if (it.section == "work") "personal" else "work") }
-            }) { Text(if (note.section == "work") "Work" else "Personal", color = colors.ink) }
+            }, small = true)
             Spacer(Modifier.weight(1f))
-            Box {
-                IconButton(onClick = { palette = true }) { Icon(Icons.Outlined.Palette, "Change colour", tint = colors.ink) }
-                DropdownMenu(expanded = palette, onDismissRequest = { palette = false }) {
-                    Row(Modifier.padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        NOTE_COLORS.forEach { c ->
-                            Box(
-                                Modifier.size(30.dp).clip(CircleShape).background(c.paper)
-                                    .border(1.dp, Color(0x40000000), CircleShape)
-                                    .clickable { NotesStore.update(noteId) { it.copy(color = c.name) }; palette = false }
-                            )
-                        }
-                    }
-                }
-            }
-            IconButton(onClick = { Edge.togglePin(context, note) }) {
-                Icon(Icons.Outlined.PushPin, if (note.pinned) "Unpin from screen" else "Pin on screen",
-                    tint = colors.ink.copy(alpha = if (note.pinned) 1f else 0.5f))
-            }
-            IconButton(onClick = {
+            NIconButton(NIcons.Pin, if (note.pinned) "Unpin from screen" else "Pin on screen",
+                { Edge.togglePin(context, note) }, tint = if (note.pinned) n.display else n.secondary)
+            NIconButton(NIcons.Share, "Share as text", {
                 val send = Intent(Intent.ACTION_SEND).setType("text/plain")
                     .putExtra(Intent.EXTRA_TEXT, Markdown.toShareText(value.text))
                 context.startActivity(Intent.createChooser(send, "Share note"))
-            }) { Icon(Icons.Outlined.Share, "Share as text", tint = colors.ink) }
-            IconButton(onClick = { editing = !editing }) {
-                Icon(if (editing) Icons.Outlined.Check else Icons.Outlined.Edit,
-                    if (editing) "Done editing" else "Edit", tint = colors.ink)
-            }
+            })
+            NIconButton(if (editing) NIcons.Check else NIcons.Edit, if (editing) "Done editing" else "Edit",
+                { editing = !editing })
         }
+        Text("EDITED $time · $state", style = label(n.disabled),
+            modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 4.dp))
 
         if (editing) {
             BasicTextField(
                 value = value,
                 onValueChange = { value = smartEdit(value, it) },
-                textStyle = TextStyle(fontSize = 17.sp, color = colors.ink, lineHeight = 26.sp),
-                cursorBrush = SolidColor(colors.ink),
-                visualTransformation = MarkdownLook(colors.ink),
-                modifier = Modifier.weight(1f).fillMaxWidth().padding(16.dp).focusRequester(focus)
+                textStyle = TextStyle(fontFamily = Grotesk, fontSize = 17.sp, color = n.primary, lineHeight = 26.sp),
+                cursorBrush = SolidColor(n.display),
+                visualTransformation = MarkdownLook(n.primary),
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).focusRequester(focus)
             )
-            FormatBar(colors.strip, colors.ink) { action -> value = action(value) }
+            FormatBar { action -> value = action(value) }
         } else {
-            NoteView(value.text, colors.ink, onToggle = { line -> NotesStore.toggleCheck(noteId, line) },
+            NoteView(value.text, onToggle = { line -> NotesStore.toggleCheck(noteId, line) },
                 onTapLine = { line ->
                     val start = value.text.split("\n").take(line).sumOf { it.length + 1 }
                     val end = start + (value.text.split("\n").getOrNull(line)?.length ?: 0)
@@ -182,67 +171,77 @@ fun EditorScreen(noteId: String, onBack: () -> Unit) {
     }
 }
 
-/** The note shown formatted, with tickable checkboxes. */
+/** The note shown formatted, with tickable square boxes. */
 @Composable
-fun NoteView(text: String, ink: Color, onToggle: (Int) -> Unit, onTapLine: (Int) -> Unit, modifier: Modifier = Modifier) {
-    val faded = ink.copy(alpha = 0.45f)
+fun NoteView(text: String, onToggle: (Int) -> Unit, onTapLine: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val n = LocalN.current
+    val ink = n.primary
+    val faded = n.disabled
     val lines = Markdown.lines(text)
     val counters = IntArray(6)
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
         lines.forEachIndexed { i, l ->
             if (l.kind == Markdown.Kind.NUM) {
                 counters[l.level]++
                 for (k in l.level + 1 until counters.size) counters[k] = 0
             } else if (l.kind == Markdown.Kind.PLAIN) counters.fill(0)
             val number = counters[l.level.coerceIn(0, 5)]
+            val size = when (l.heading) { 1 -> 28.sp; 2 -> 21.sp; else -> 17.sp }
             Row(
-                Modifier.fillMaxWidth().padding(start = (l.level * 18).dp, top = 2.dp, bottom = 2.dp)
+                Modifier.fillMaxWidth().padding(start = (l.level * 18).dp, top = if (l.heading > 0) 10.dp else 3.dp, bottom = 3.dp)
                     .clickable { onTapLine(i) },
                 verticalAlignment = Alignment.Top
             ) {
                 when (l.kind) {
-                    Markdown.Kind.CHECK -> Icon(
-                        if (l.checked) Icons.Outlined.CheckBox else Icons.Outlined.CheckBoxOutlineBlank,
-                        contentDescription = if (l.checked) "Done, tap to untick" else "Tap to tick",
-                        tint = if (l.checked) faded else ink,
-                        modifier = Modifier.padding(end = 8.dp, top = 2.dp).size(22.dp).clickable { onToggle(i) }
-                    )
-                    Markdown.Kind.BULLET, Markdown.Kind.NUM -> Text(
-                        Markdown.prefixFor(l, number), color = ink, fontSize = 17.sp,
-                        modifier = Modifier.width(22.dp)
-                    )
+                    Markdown.Kind.CHECK -> Box(
+                        Modifier.padding(end = 12.dp).size(26.dp).clickable(
+                            onClickLabel = if (l.checked) "Untick" else "Tick") { onToggle(i) },
+                        contentAlignment = Alignment.Center,
+                    ) { NCheck(l.checked) }
+                    Markdown.Kind.BULLET -> Text("—", color = n.secondary, fontFamily = Grotesk, fontSize = 17.sp,
+                        modifier = Modifier.width(26.dp))
+                    Markdown.Kind.NUM -> Text(Markdown.prefixFor(l, number), color = n.secondary, fontFamily = Mono,
+                        fontSize = 14.sp, modifier = Modifier.width(26.dp).padding(top = 3.dp))
                     Markdown.Kind.PLAIN -> {}
                 }
-                val size = when (l.heading) { 1 -> 25.sp; 2 -> 20.sp; else -> 17.sp }
                 if (l.plain.isEmpty()) Spacer(Modifier.height(18.dp))
-                else Text(Markdown.styled(l, ink, faded), fontSize = size, lineHeight = (size.value * 1.45f).sp)
+                else Text(
+                    Markdown.styled(l, if (l.heading > 0) n.display else ink, faded),
+                    fontFamily = Grotesk, fontWeight = if (l.heading > 0) FontWeight.Medium else FontWeight.Normal,
+                    fontSize = size, lineHeight = (size.value * 1.4f).sp,
+                )
             }
         }
-        if (text.isBlank()) Text("Tap to write…", color = faded, fontSize = 17.sp, modifier = Modifier.clickable { onTapLine(0) })
+        if (text.isBlank()) Text("Tap to write…", color = faded, fontFamily = Grotesk, fontSize = 17.sp,
+            modifier = Modifier.clickable { onTapLine(0) })
     }
 }
 
 /** Formatting buttons above the keyboard. */
 @Composable
-private fun FormatBar(bg: Color, ink: Color, apply: ((TextFieldValue) -> TextFieldValue) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().background(bg).padding(horizontal = 6.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
-    ) {
-        @Composable
-        fun b(label: String, desc: String, style: SpanStyle = SpanStyle(), act: (TextFieldValue) -> TextFieldValue) {
-            TextButton(onClick = { apply(act) }) {
-                Text(AnnotatedString(label, style), color = ink, fontSize = 17.sp,
-                    modifier = Modifier.padding(0.dp))
+private fun FormatBar(onAction: ((TextFieldValue) -> TextFieldValue) -> Unit) {
+    val n = LocalN.current
+    Column {
+        HorizontalDivider(color = n.border)
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
+        ) {
+            @Composable
+            fun t(label: String, desc: String, style: SpanStyle, act: (TextFieldValue) -> TextFieldValue) {
+                Box(
+                    Modifier.size(44.dp).clip(CircleShape).clickable(onClickLabel = desc) { onAction(act) },
+                    contentAlignment = Alignment.Center,
+                ) { Text(AnnotatedString(label, style), color = n.primary, fontFamily = Mono, fontSize = 15.sp) }
             }
+            t("B", "Bold", SpanStyle(fontWeight = FontWeight.Bold)) { wrap(it, "**") }
+            t("I", "Italic", SpanStyle(fontStyle = FontStyle.Italic)) { wrap(it, "*") }
+            t("S", "Strikethrough", SpanStyle(textDecoration = TextDecoration.LineThrough)) { wrap(it, "~~") }
+            t("H", "Heading", SpanStyle()) { cycleHeading(it) }
+            NIconButton(NIcons.Bullets, "Bullet list", { onAction { toggleList(it, "- ") } })
+            NIconButton(NIcons.CheckBox, "Tick box", { onAction { toggleList(it, "- [ ] ") } })
+            t("1.", "Numbered list", SpanStyle()) { toggleList(it, "1. ") }
         }
-        b("B", "Bold", SpanStyle(fontWeight = FontWeight.Bold)) { wrap(it, "**") }
-        b("I", "Italic", SpanStyle(fontStyle = FontStyle.Italic, fontFamily = FontFamily.Serif)) { wrap(it, "*") }
-        b("S", "Strikethrough", SpanStyle(textDecoration = TextDecoration.LineThrough)) { wrap(it, "~~") }
-        b("H", "Heading", SpanStyle(fontWeight = FontWeight.Bold)) { cycleHeading(it) }
-        b("•", "Bullet list") { toggleList(it, "- ") }
-        b("☐", "Checkbox") { toggleList(it, "- [ ] ") }
-        b("1.", "Numbered list") { toggleList(it, "1. ") }
     }
 }
 

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="paper_widget_desc">A sticky note on your home screen. Tick boxes right on it.</string>
-    <string name="nothing_widget_desc">A note in Nothing\'s black and white style, with a count of open tasks.</string>
+    <string name="paper_widget_desc">A note on your home screen. Tick boxes right on it.</string>
+    <string name="nothing_widget_desc">A big dotted count of the open tasks in a note.</string>
 </resources>
