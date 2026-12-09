@@ -292,6 +292,12 @@ class RichEditor:
         T["link"] = b.create_tag("link", foreground="#1a5fb4",
                                  underline=Pango.Underline.SINGLE)
 
+    def set_palette(self, pal):
+        """Colours for list marks, ticked items and links (light / dark)."""
+        self.t["prefix"].set_property("foreground", pal["secondary"])
+        self.t["done"].set_property("foreground", pal["disabled"])
+        self.t["link"].set_property("foreground", pal["primary"])
+
     # ------------------------------------------------------ iter help --
     def _it(self, off):
         return self.buf.get_iter_at_offset(off)

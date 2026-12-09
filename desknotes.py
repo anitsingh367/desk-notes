@@ -37,62 +37,109 @@ APP_ID = "io.anit.DeskNotes"
 DATA_DIR = os.path.join(GLib.get_user_data_dir(), "desknotes")
 DATA_FILE = os.path.join(DATA_DIR, "notes.json")
 
-# name: (note background, header strip)
-COLORS = {
-    "yellow": ("#fff7b1", "#f5e57a"),
-    "pink":   ("#ffd6e5", "#f7b3cc"),
-    "green":  ("#d6f5d6", "#b0e3b0"),
-    "blue":   ("#d6e9ff", "#b0d0f5"),
-    "purple": ("#e8dcff", "#cfbdf5"),
-    "orange": ("#ffe2c2", "#f7c795"),
-    "white":  ("#fafafa", "#e3e3e3"),
-}
+# Notes keep a "color" field (shared with the phone), but the Nothing look
+# draws every note the same way.
 DEFAULT_COLOR = "yellow"
 
 SECTIONS = [("work", "Work", "💼"), ("personal", "Personal", "🏠")]
 SECTION_NAMES = {k: name for k, name, _ in SECTIONS}
 
-CSS = """
-.dn-header { padding: 2px 4px; }
-.dn-header button {
-    padding: 0px 4px; min-height: 20px; min-width: 20px;
-    border: none; background: transparent; box-shadow: none;
-    color: #333333;
+# The Nothing look: black and white, one red for "look here", flat surfaces
+# with thin borders. Fonts: Doto (dots), Space Grotesk (text), Space Mono
+# (capital labels) - free look-alikes of Nothing's own fonts.
+PALETTES = {
+    "dark": {"bg": "#000000", "surface": "#111111", "raised": "#1a1a1a",
+             "border": "#222222", "strong": "#333333", "disabled": "#666666",
+             "secondary": "#999999", "primary": "#e8e8e8", "display": "#ffffff",
+             "ondisplay": "#000000", "red": "#d71921"},
+    "light": {"bg": "#ffffff", "surface": "#f5f5f5", "raised": "#ebebeb",
+              "border": "#e8e8e8", "strong": "#cccccc", "disabled": "#999999",
+              "secondary": "#666666", "primary": "#1a1a1a", "display": "#000000",
+              "ondisplay": "#ffffff", "red": "#d71921"},
 }
-.dn-header button:hover { background: rgba(0,0,0,0.10); }
-.dn-text, .dn-text text {
-    color: #222222;
-    font-size: 11pt;
-    caret-color: #222222;
-}
-.dn-text { padding: 0; }
-.dn-grip { color: #333333; padding: 0 2px 1px 0; }
-.dn-toolbar { padding: 1px 4px; }
-.dn-toolbar button {
-    padding: 0px 3px; min-height: 22px; min-width: 22px;
-    border: none; background: transparent; box-shadow: none; color: #333333;
-}
-.dn-toolbar button:hover { background: rgba(0,0,0,0.10); }
-.dn-swatch { min-width: 22px; min-height: 22px; border-radius: 11px;
-             border: 1px solid rgba(0,0,0,0.25); }
-.dn-dot { min-width: 14px; min-height: 14px; border-radius: 7px;
-          border: 1px solid rgba(0,0,0,0.25); }
-.dn-row { padding: 6px 10px 6px 26px; }
-.dn-section { padding: 8px 10px; font-weight: bold; background: rgba(127,127,127,0.10); }
-.dn-section-count { opacity: 0.55; font-weight: normal; font-size: 9pt; }
-.dn-row-title { font-weight: bold; }
-.dn-row-sub { opacity: 0.6; font-size: 9pt; }
-.dn-empty { opacity: 0.6; padding: 30px; }
-.dn-flat { border: none; background: transparent; box-shadow: none; padding: 2px 6px; }
-.dn-flat:hover { background: rgba(127,127,127,0.18); }
-"""
-for _name, (_bg, _hd) in COLORS.items():
-    CSS += f"""
-.dn-{_name} .dn-header, .dn-{_name} .dn-toolbar {{ background: {_hd}; }}
-.dn-{_name} .dn-body, .dn-{_name} .dn-body scrolledwindow, .dn-{_name} .dn-body viewport, .dn-{_name} .dn-text, .dn-{_name} .dn-text text, .dn-{_name} .dn-text border {{ background: {_bg}; background-color: {_bg}; }}
-.dn-swatch-{_name} {{ background: {_bg}; }}
-.dn-dot-{_name} {{ background: {_hd}; }}
-"""
+
+MONO = '"Space Mono", monospace'
+TEXT = '"Space Grotesk", sans-serif'
+DOT = '"Doto", monospace'
+
+THEME_CSS = """
+/* ---- note windows */
+.dn-sticky, .dn-sticky .dn-body, .dn-sticky scrolledwindow, .dn-sticky viewport,
+.dn-sticky .dn-text, .dn-sticky .dn-text text, .dn-sticky .dn-text border {{
+    background: {bg}; background-color: {bg}; }}
+.dn-sticky .dn-frame {{ border: 1px solid {strong}; }}
+.dn-header {{ padding: 3px 6px; background: {bg}; border-bottom: 1px solid {border}; }}
+.dn-header button, .dn-toolbar button {{
+    padding: 0px 4px; min-height: 24px; min-width: 24px; border-radius: 999px;
+    border: none; background: transparent; background-image: none; box-shadow: none; }}
+.dn-header button:hover, .dn-toolbar button:hover {{ background: {raised}; }}
+.dn-header label, .dn-toolbar label {{ color: {primary}; font-family: MONO; font-size: 9pt; }}
+.dn-header .dn-tag {{ color: {secondary}; font-family: MONO; font-size: 8pt; letter-spacing: 1px; }}
+.dn-toolbar {{ padding: 2px 6px; background: {bg}; border-bottom: 1px solid {border}; }}
+.dn-text, .dn-text text {{ color: {primary}; caret-color: {display}; font-family: TEXT; }}
+.dn-text text selection {{ background: {display}; color: {ondisplay}; }}
+.dn-grip {{ color: {disabled}; padding: 0 3px 2px 0; }}
+
+/* ---- popovers and dialogs */
+popover.dn-pop {{ background: {surface}; border: 1px solid {strong}; border-radius: 12px; box-shadow: none; }}
+popover.dn-pop label, popover.dn-pop check {{ color: {primary}; }}
+popover.dn-pop label {{ font-family: MONO; font-size: 9pt; }}
+popover.dn-pop modelbutton:hover {{ background: {raised}; }}
+.dn-dialog, .dn-dialog .dialog-vbox, .dn-dialog .dialog-action-area, .dn-dialog headerbar {{
+    background: {surface}; color: {primary}; box-shadow: none; }}
+.dn-dialog label {{ color: {primary}; font-family: TEXT; }}
+.dn-dialog .dn-muted {{ color: {secondary}; }}
+.dn-dialog .dn-label {{ color: {secondary}; font-family: MONO; font-size: 8pt; letter-spacing: 1px; }}
+.dn-dialog entry {{
+    background: transparent; color: {primary}; border: none; border-bottom: 1px solid {strong};
+    border-radius: 0; box-shadow: none; font-family: TEXT; padding: 6px 0; }}
+.dn-dialog entry:focus {{ border-bottom-color: {display}; }}
+
+/* ---- buttons (pills) */
+.dn-pill {{
+    background: transparent; background-image: none; box-shadow: none; text-shadow: none;
+    border: 1px solid {strong}; border-radius: 999px; padding: 6px 16px; min-height: 22px; }}
+.dn-pill label {{ color: {primary}; font-family: MONO; font-size: 9pt; letter-spacing: 1px; }}
+.dn-pill:hover {{ background: {raised}; }}
+.dn-pill.dn-primary {{ background: {display}; border-color: {display}; }}
+.dn-pill.dn-primary label {{ color: {ondisplay}; }}
+.dn-pill.dn-primary:hover {{ background: {primary}; }}
+.dn-pill.dn-danger {{ border-color: {red}; }}
+.dn-pill.dn-danger label {{ color: {red}; }}
+
+/* ---- notes manager */
+.dn-mgr, .dn-mgr .dn-mgr-body {{ background: {bg}; color: {primary}; }}
+.dn-mgr label {{ color: {primary}; font-family: TEXT; }}
+.dn-mgr .dn-label {{ color: {secondary}; font-family: MONO; font-size: 8pt; letter-spacing: 1px; }}
+.dn-mgr .dn-label-strong {{ color: {primary}; }}
+.dn-mgr .dn-count {{ color: {display}; font-family: DOT; font-size: 52pt; font-weight: 700; }}
+.dn-mgr .dn-reddot {{ min-width: 6px; min-height: 6px; border-radius: 3px; background: {red}; }}
+.dn-mgr .dn-status {{ border: none; background: transparent; background-image: none; box-shadow: none;
+    padding: 2px 6px; border-radius: 999px; }}
+.dn-mgr .dn-status:hover {{ background: {raised}; }}
+.dn-mgr entry.dn-search {{
+    background: transparent; color: {primary}; box-shadow: none; border: none;
+    border-bottom: 1px solid {strong}; border-radius: 0; padding: 6px 2px; min-height: 30px;
+    font-family: TEXT; }}
+.dn-mgr entry.dn-search:focus {{ border-bottom-color: {display}; }}
+.dn-mgr entry.dn-search image {{ color: {secondary}; }}
+.dn-mgr list {{ background: transparent; }}
+.dn-mgr list row {{ padding: 0; background: transparent; border: none; box-shadow: none; }}
+.dn-mgr list row:hover {{ background: {surface}; }}
+.dn-mgr .dn-sec {{ padding: 14px 4px 6px 4px; }}
+.dn-mgr .dn-row {{ padding: 9px 4px; border-top: 1px solid {border}; }}
+.dn-mgr .dn-note-title {{ color: {display}; font-size: 11pt; }}
+.dn-mgr .dn-note-sub {{ color: {secondary}; font-size: 9.5pt; }}
+.dn-mgr .dn-tasks {{ color: {secondary}; font-family: MONO; font-size: 8.5pt; }}
+.dn-mgr .dn-icon-btn {{
+    background: transparent; background-image: none; border: none; box-shadow: none;
+    padding: 4px; min-height: 0; min-width: 0; border-radius: 999px; opacity: 0.55; }}
+.dn-mgr .dn-icon-btn:hover {{ opacity: 1; background: {raised}; }}
+.dn-mgr .dn-hint {{ color: {disabled}; font-family: MONO; font-size: 7.5pt; letter-spacing: 1px;
+    padding: 10px; border-top: 1px solid {border}; }}
+.dn-mgr .dn-hidden-note .dn-note-title {{ color: {disabled}; }}
+.dn-mgr .dn-empty-title {{ color: {secondary}; font-size: 12pt; }}
+""".replace("MONO", MONO).replace("TEXT", TEXT).replace("DOT", DOT)
 
 
 def note_plain(note):
@@ -102,14 +149,52 @@ def note_plain(note):
 
 
 def flat_button(label, tip):
-    """A small borderless button that shows text/emoji (always renders,
-    unlike theme icons that may be missing)."""
+    """A small borderless text button (Space Mono)."""
     b = Gtk.Button(label=label)
     b.set_relief(Gtk.ReliefStyle.NONE)
     b.set_tooltip_text(tip)
     b.set_can_focus(False)
-    b.get_style_context().add_class("dn-flat")
     return b
+
+
+def pill(label, primary=False, danger=False):
+    """A Nothing-style pill button with a capital label."""
+    b = Gtk.Button(label=label.upper())
+    b.get_style_context().add_class("dn-pill")
+    if primary:
+        b.get_style_context().add_class("dn-primary")
+    if danger:
+        b.get_style_context().add_class("dn-danger")
+    return b
+
+
+def task_count(note):
+    """(done, total) tick boxes in a note."""
+    done = total = 0
+    for line in note.get("text", "").split("\n"):
+        t = line.lstrip()
+        if t.startswith("- [ ] "):
+            total += 1
+        elif t.startswith("- [x] ") or t.startswith("- [X] "):
+            total += 1
+            done += 1
+    return done, total
+
+
+def system_prefers_dark():
+    try:
+        s = Gio.Settings.new("org.gnome.desktop.interface")
+        if s.get_string("color-scheme") == "prefer-dark":
+            return True
+        if "dark" in s.get_string("gtk-theme").lower():
+            return True
+    except Exception:
+        pass
+    return "dark" in os.environ.get("GTK_THEME", "").lower()
+
+
+def palette():
+    return PALETTES["dark" if system_prefers_dark() else "light"]
 
 
 # ---------------------------------------------------------------- storage --
@@ -251,10 +336,11 @@ class NoteWindow(Gtk.Window):
         self.restore_place()
         self.apply_pin_settings()
 
-        self.get_style_context().add_class("dn-note")
-        self._apply_color(note.get("color", DEFAULT_COLOR))
+        self.get_style_context().add_class("dn-sticky")
+        self._icons = []   # (button, icon name, size) - redrawn when the theme changes
 
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        outer.get_style_context().add_class("dn-frame")
         self.add(outer)
 
         # ---- header strip (drag handle + buttons)
@@ -265,21 +351,11 @@ class NoteWindow(Gtk.Window):
         header_ev.add(header)
         outer.pack_start(header_ev, False, False, 0)
 
-        add_btn = flat_button("➕", "New note  (Ctrl+N)")
+        add_btn = self._icon_button("plus", "New note  (Ctrl+N)")
         add_btn.connect("clicked", lambda *_: self.app.create_note(near=self))
         header.pack_start(add_btn, False, False, 0)
 
-        color_btn = flat_button("🎨", "Change color")
-        color_btn.connect("clicked", self._show_color_popover)
-        header.pack_start(color_btn, False, False, 0)
-
-        self.pin_btn = Gtk.Button()
-        self.pin_btn.set_relief(Gtk.ReliefStyle.NONE)
-        self.pin_btn.get_style_context().add_class("dn-flat")
-        self.pin_label = Gtk.Label(label="📌")
-        self.pin_btn.add(self.pin_label)
-        self.pin_btn.set_can_focus(False)
-        self.pin_btn.set_tooltip_text("Always on top / on every workspace")
+        self.pin_btn = self._icon_button("pin", "Always on top / on every workspace")
         self.pin_btn.connect("clicked", self._show_pin_popover)
         header.pack_start(self.pin_btn, False, False, 0)
         self._update_pin_look()
@@ -288,13 +364,18 @@ class NoteWindow(Gtk.Window):
         fmt_btn.connect("clicked", self._toggle_toolbar)
         header.pack_start(fmt_btn, False, False, 0)
 
-        hide_btn = flat_button("✕", "Hide this note (it stays in the Notes Manager)")
+        hide_btn = self._icon_button("x", "Hide this note (it stays in the Notes Manager)")
         hide_btn.connect("clicked", lambda *_: self.app.hide_note(self.note["id"]))
         header.pack_end(hide_btn, False, False, 0)
 
-        mgr_btn = flat_button("☰", "Open Notes Manager")
+        mgr_btn = self._icon_button("menu", "Open Notes Manager")
         mgr_btn.connect("clicked", lambda *_: self.app.show_manager())
         header.pack_end(mgr_btn, False, False, 0)
+
+        self.tag = Gtk.Label()
+        self.tag.get_style_context().add_class("dn-tag")
+        header.pack_end(self.tag, False, False, 6)
+        self._update_tag()
 
         # ---- formatting bar
         self.toolbar = Gtk.Box(spacing=0)
@@ -321,6 +402,7 @@ class NoteWindow(Gtk.Window):
             md = plain_to_md(md)          # older plain-text note
         self.editor = RichEditor(self.textview, md, self._on_commit,
                                  zoom=note.get("zoom", 1.0))
+        self.editor.set_palette(palette())
         self._build_toolbar()
 
         # ---- resize grip, floating in the bottom-right corner
@@ -370,17 +452,35 @@ class NoteWindow(Gtk.Window):
         self.present()
 
     # -- helpers
-    def _apply_color(self, name):
-        ctx = self.get_style_context()
-        for c in COLORS:
-            ctx.remove_class(f"dn-{c}")
-        if name not in COLORS:
-            name = DEFAULT_COLOR
-        ctx.add_class(f"dn-{name}")
+    def _icon_button(self, name, tip, size=15):
+        b = Gtk.Button()
+        b.set_relief(Gtk.ReliefStyle.NONE)
+        b.set_can_focus(False)
+        b.set_tooltip_text(tip)
+        self._icons.append((b, name, size))
+        self._draw_icon(b, name, size)
+        return b
+
+    def _draw_icon(self, b, name, size):
+        child = b.get_child()
+        if child is not None:
+            b.remove(child)
+        img = icon_image(name, palette()["primary"], size, max(1, self.get_scale_factor()))
+        img.show()
+        b.add(img)
+
+    def apply_theme(self):
+        """Light / dark changed: redraw the icons and text colours."""
+        for b, name, size in self._icons:
+            self._draw_icon(b, name, size)
+        self.editor.set_palette(palette())
+
+    def _update_tag(self):
+        self.tag.set_text(SECTION_NAMES.get(self.note.get("section"), "Work").upper())
 
     def _update_pin_look(self):
         on = self.note.get("on_top") or self.note.get("all_workspaces")
-        self.pin_label.set_opacity(1.0 if on else 0.35)
+        self.pin_btn.set_opacity(1.0 if on else 0.4)
 
     # -- events
     def _on_header_press(self, widget, event):
@@ -427,7 +527,7 @@ class NoteWindow(Gtk.Window):
             buf = self.textview.get_buffer()
             buf.place_cursor(buf.get_iter_at_offset(min(pos, buf.get_char_count())))
             ed._snapshot()
-        self._apply_color(self.note.get("color", DEFAULT_COLOR))
+        self._update_tag()
         self._update_title()
 
     def _on_commit(self, md):
@@ -464,7 +564,7 @@ class NoteWindow(Gtk.Window):
         btn("☐", "Checkbox  (Ctrl+L, or type [] then space)",
             lambda: ed.toggle_list("check"))
         btn("1.", "Numbered list  (type 1. then space)", lambda: ed.toggle_list("num"))
-        self.copy_btn = btn("📋", "Copy note as plain text (keeps WhatsApp formatting)",
+        self.copy_btn = btn("COPY", "Copy note as plain text (keeps WhatsApp formatting)",
                             self._copy_plain)
         self.toolbar.show_all()
         self.toolbar.set_no_show_all(True)
@@ -479,20 +579,21 @@ class NoteWindow(Gtk.Window):
         text = self.editor.plain_text(whatsapp=True)
         Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(text, -1)
         lbl = self.copy_btn.get_child()
-        lbl.set_text("✔")
-        GLib.timeout_add(1200, lambda: (lbl.set_text("📋"), False)[1])
+        lbl.set_text("[COPIED]")
+        GLib.timeout_add(1200, lambda: (lbl.set_text("COPY"), False)[1])
 
     def _show_pin_popover(self, btn):
         pop = Gtk.Popover.new(btn)
+        pop.get_style_context().add_class("dn-pop")
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         box.set_border_width(10)
 
-        top = Gtk.CheckButton(label="Always on Top")
+        top = Gtk.CheckButton(label="ALWAYS ON TOP")
         top.set_active(bool(self.note.get("on_top")))
         top.connect("toggled", self._set_on_top)
         box.pack_start(top, False, False, 0)
 
-        allws = Gtk.CheckButton(label="Always on Visible Workspace")
+        allws = Gtk.CheckButton(label="ON EVERY WORKSPACE")
         allws.set_tooltip_text("Show this note on every workspace")
         allws.set_active(bool(self.note.get("all_workspaces")))
         allws.connect("toggled", self._set_all_workspaces)
@@ -517,27 +618,6 @@ class NoteWindow(Gtk.Window):
         self._update_pin_look()
         self.app.store.changed()
 
-    def _show_color_popover(self, btn):
-        pop = Gtk.Popover.new(btn)
-        row = Gtk.Box(spacing=6)
-        row.set_border_width(8)
-        for name in COLORS:
-            sw = Gtk.Button()
-            sw.set_tooltip_text(name.capitalize())
-            sw.get_style_context().add_class("dn-swatch")
-            sw.get_style_context().add_class(f"dn-swatch-{name}")
-            sw.connect("clicked", self._pick_color, name, pop)
-            row.pack_start(sw, False, False, 0)
-        pop.add(row)
-        pop.show_all()
-        pop.popup()
-
-    def _pick_color(self, _btn, name, pop):
-        self.note["color"] = name
-        self._apply_color(name)
-        self.app.store.changed()
-        pop.popdown()
-
     def _on_key(self, widget, event):
         ctrl = event.state & Gdk.ModifierType.CONTROL_MASK
         if ctrl and event.keyval in (Gdk.KEY_n, Gdk.KEY_N):
@@ -552,65 +632,7 @@ class NoteWindow(Gtk.Window):
 
 # ------------------------------------------------------------ notes manager --
 
-# palettes for the Notes Manager (follows Ubuntu's light / dark setting)
-MGR_PALETTES = {
-    "dark": {"bg": "#262624", "fg": "#f5f4ef", "muted": "#a3a29c",
-             "line": "rgba(255,255,255,0.10)", "btn": "rgba(255,255,255,0.22)",
-             "hover": "rgba(255,255,255,0.05)", "field": "#1f1e1d",
-             "icon": "#c2c0b6"},
-    "light": {"bg": "#faf9f5", "fg": "#1f1e1d", "muted": "#73726c",
-              "line": "rgba(0,0,0,0.09)", "btn": "rgba(0,0,0,0.22)",
-              "hover": "rgba(0,0,0,0.04)", "field": "#ffffff",
-              "icon": "#5f5e5a"},
-}
-
-MGR_CSS = """
-.dn-mgr, .dn-mgr .dn-mgr-body {{ background: {bg}; color: {fg}; }}
-.dn-mgr label {{ color: {fg}; }}
-.dn-mgr .dn-btn {{
-    background: transparent; background-image: none; box-shadow: none;
-    border: 1px solid {btn}; border-radius: 8px; color: {fg};
-    padding: 6px 10px; min-height: 22px;
-}}
-.dn-mgr .dn-btn:hover {{ background: {hover}; }}
-.dn-mgr .dn-btn label {{ color: {fg}; }}
-.dn-mgr entry.dn-search {{
-    background: {field}; color: {fg}; box-shadow: none;
-    border: 1px solid {line}; border-radius: 8px; padding: 4px 10px; min-height: 30px;
-}}
-.dn-mgr entry.dn-search image {{ color: {muted}; }}
-.dn-mgr list {{ background: transparent; }}
-.dn-mgr list row {{ padding: 0; background: transparent; border: none; box-shadow: none; }}
-.dn-mgr list row:hover {{ background: {hover}; }}
-.dn-mgr .dn-sec {{ padding: 10px 14px; border-top: 1px solid {line}; }}
-.dn-mgr .dn-sec-name {{ font-weight: 500; font-size: 11.5pt; }}
-.dn-mgr .dn-muted, .dn-mgr .dn-muted label {{ color: {muted}; }}
-.dn-mgr .dn-small {{ font-size: 9pt; }}
-.dn-mgr .dn-note {{ padding: 6px 10px 6px 46px; }}
-.dn-mgr .dn-note-title {{ font-weight: normal; }}
-.dn-mgr .dn-icon-btn {{
-    background: transparent; background-image: none; border: none; box-shadow: none;
-    padding: 3px; min-height: 0; min-width: 0; border-radius: 6px; opacity: 0.65;
-}}
-.dn-mgr .dn-icon-btn:hover {{ opacity: 1; background: {hover}; }}
-.dn-mgr .dn-hint {{ color: {muted}; font-size: 9pt; padding: 8px; border-top: 1px solid {line}; }}
-.dn-mgr .dn-dot {{ min-width: 10px; min-height: 10px; border-radius: 5px; border: none; }}
-.dn-mgr .dn-hidden-note .dn-note-title, .dn-mgr .dn-hidden-note .dn-dot {{ opacity: 0.5; }}
-"""
-
 SECTION_ICONS = {"work": "briefcase", "personal": "home"}
-
-
-def system_prefers_dark():
-    try:
-        s = Gio.Settings.new("org.gnome.desktop.interface")
-        if s.get_string("color-scheme") == "prefer-dark":
-            return True
-        if "dark" in s.get_string("gtk-theme").lower():
-            return True
-    except Exception:
-        pass
-    return "dark" in os.environ.get("GTK_THEME", "").lower()
 
 
 class ManagerWindow(Gtk.ApplicationWindow):
@@ -619,44 +641,74 @@ class ManagerWindow(Gtk.ApplicationWindow):
         self.app = app
         self.set_title("Notes Manager")
         self.set_icon_name("desknotes")
-        self.set_default_size(400, 520)
+        self.set_default_size(420, 600)
         self.set_position(Gtk.WindowPosition.CENTER)
         self.get_style_context().add_class("dn-mgr")
-
-        self._css = Gtk.CssProvider()
-        Gtk.StyleContext.add_provider_for_screen(
-            Gdk.Screen.get_default(), self._css,
-            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 2)
-        self._apply_palette()
-        try:   # follow Ubuntu if you switch between light and dark
-            self._iface = Gio.Settings.new("org.gnome.desktop.interface")
-            self._iface.connect("changed::color-scheme",
-                                lambda *_: (self._apply_palette(), self.refresh()))
-        except Exception:
-            self._iface = None
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         box.get_style_context().add_class("dn-mgr-body")
         self.add(box)
 
+        # ---- top line: name, and sync state (click to open sync)
+        top = Gtk.Box(spacing=8)
+        top.set_margin_start(18); top.set_margin_end(12); top.set_margin_top(12)
+        name = Gtk.Label(label="DESK NOTES", xalign=0)
+        name.get_style_context().add_class("dn-label")
+        top.pack_start(name, True, True, 0)
+        self.sync_btn = Gtk.Button()
+        self.sync_btn.get_style_context().add_class("dn-status")
+        self.sync_btn.set_tooltip_text("Sync with your phone")
+        self.sync_label = Gtk.Label()
+        self.sync_label.get_style_context().add_class("dn-label")
+        self.sync_btn.add(self.sync_label)
+        self.sync_btn.connect("clicked", lambda *_: self._sync_dialog())
+        top.pack_end(self.sync_btn, False, False, 0)
+        box.pack_start(top, False, False, 0)
+
+        # ---- big dotted count
+        hero = Gtk.Box(spacing=14)
+        hero.set_margin_start(18); hero.set_margin_top(6)
+        self.count = Gtk.Label(xalign=0)
+        self.count.get_style_context().add_class("dn-count")
+        hero.pack_start(self.count, False, False, 0)
+        side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        side.set_valign(Gtk.Align.END)
+        side.set_margin_bottom(12)
+        lbl = Gtk.Label(label="NOTES", xalign=0)
+        lbl.get_style_context().add_class("dn-label")
+        side.pack_start(lbl, False, False, 0)
+        tasks = Gtk.Box(spacing=6)
+        self.red = Gtk.Box()
+        self.red.get_style_context().add_class("dn-reddot")
+        self.red.set_valign(Gtk.Align.CENTER)
+        self.red.set_no_show_all(True)
+        tasks.pack_start(self.red, False, False, 0)
+        self.open_label = Gtk.Label(xalign=0)
+        self.open_label.get_style_context().add_class("dn-label")
+        self.open_label.get_style_context().add_class("dn-label-strong")
+        tasks.pack_start(self.open_label, False, False, 0)
+        side.pack_start(tasks, False, False, 0)
+        hero.pack_start(side, False, False, 0)
+        box.pack_start(hero, False, False, 0)
+
+        # ---- buttons
         bar = Gtk.Box(spacing=8)
-        bar.set_margin_start(14); bar.set_margin_end(14)
-        bar.set_margin_top(14); bar.set_margin_bottom(10)
-        bar.set_homogeneous(True)
-        for label, cb in (("New note", self._new_note_menu),
-                          ("Show all", lambda *_: self.app.show_all_notes()),
-                          ("Hide all", lambda *_: self.app.hide_all_notes())):
-            b = Gtk.Button(label=label)
-            b.get_style_context().add_class("dn-btn")
+        bar.set_margin_start(18); bar.set_margin_end(18)
+        bar.set_margin_top(14); bar.set_margin_bottom(6)
+        for label, cb, primary in (("+ New note", self._new_note_menu, True),
+                                   ("Show all", lambda *_: self.app.show_all_notes(), False),
+                                   ("Hide all", lambda *_: self.app.hide_all_notes(), False)):
+            b = pill(label, primary=primary)
             b.connect("clicked", cb)
-            bar.pack_start(b, True, True, 0)
+            bar.pack_start(b, primary, True, 0)
         box.pack_start(bar, False, False, 0)
 
+        # ---- search (underlined)
         self.search = Gtk.SearchEntry()
-        self.search.set_placeholder_text("Search notes")
+        self.search.set_placeholder_text("Search")
         self.search.get_style_context().add_class("dn-search")
-        self.search.set_margin_start(14); self.search.set_margin_end(14)
-        self.search.set_margin_bottom(12)
+        self.search.set_margin_start(18); self.search.set_margin_end(18)
+        self.search.set_margin_top(8); self.search.set_margin_bottom(4)
         self.search.connect("search-changed", lambda *_: self.refresh())
         box.pack_start(self.search, False, False, 0)
 
@@ -666,31 +718,24 @@ class ManagerWindow(Gtk.ApplicationWindow):
 
         self.listbox = Gtk.ListBox()
         self.listbox.set_selection_mode(Gtk.SelectionMode.NONE)
+        self.listbox.set_margin_start(14); self.listbox.set_margin_end(14)
         self.listbox.connect("row-activated", self._on_row_activated)
-        empty = self.empty_label = Gtk.Label(label="No notes match your search.")
-        empty.get_style_context().add_class("dn-muted")
-        empty.set_margin_top(30)
-        empty.show()
+        empty = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        empty.set_margin_top(48)
+        e1 = Gtk.Label(label="Nothing found.")
+        e1.get_style_context().add_class("dn-empty-title")
+        e2 = Gtk.Label(label="[NO NOTE MATCHES]")
+        e2.get_style_context().add_class("dn-label")
+        empty.pack_start(e1, False, False, 0)
+        empty.pack_start(e2, False, False, 0)
+        empty.show_all()
         self.listbox.set_placeholder(empty)
         scroller.add(self.listbox)
 
-        hint = Gtk.Label(label="Closing this window keeps your open notes on screen.")
+        hint = Gtk.Label(label="CLOSING THIS WINDOW KEEPS YOUR NOTES ON SCREEN")
         hint.get_style_context().add_class("dn-hint")
         box.pack_start(hint, False, False, 0)
 
-        foot = Gtk.Box(spacing=8)
-        foot.set_margin_start(14); foot.set_margin_end(14); foot.set_margin_bottom(10)
-        self.sync_label = Gtk.Label(xalign=0)
-        self.sync_label.get_style_context().add_class("dn-muted")
-        self.sync_label.get_style_context().add_class("dn-small")
-        self.sync_label.set_ellipsize(3)
-        foot.pack_start(self.sync_label, True, True, 0)
-        sync_btn = Gtk.Button(label="Sync…")
-        sync_btn.get_style_context().add_class("dn-btn")
-        sync_btn.set_tooltip_text("Keep notes the same on your phone and this computer")
-        sync_btn.connect("clicked", lambda *_: self._sync_dialog())
-        foot.pack_end(sync_btn, False, False, 0)
-        box.pack_start(foot, False, False, 0)
         app.sync.on_status = self._show_sync_status
         self._show_sync_status()
 
@@ -700,12 +745,8 @@ class ManagerWindow(Gtk.ApplicationWindow):
         box.show_all()
 
     # ---------------------------------------------------------- styling --
-    def _apply_palette(self):
-        self.palette = MGR_PALETTES["dark" if system_prefers_dark() else "light"]
-        self._css.load_from_data(MGR_CSS.format(**self.palette).encode())
-
     def _icon(self, name, size=16, color=None):
-        return icon_image(name, color or self.palette["icon"], size,
+        return icon_image(name, color or palette()["primary"], size,
                           max(1, self.get_scale_factor()))
 
     def _icon_button(self, name, tip, cb, *args):
@@ -735,12 +776,18 @@ class ManagerWindow(Gtk.ApplicationWindow):
         return False
 
     def refresh(self):
+        notes_all = list(self.app.store.notes.values())
+        self.count.set_text(f"{len(notes_all):02d}")
+        open_tasks = sum(t - d for d, t in map(task_count, notes_all))
+        self.open_label.set_text("1 OPEN TASK" if open_tasks == 1 else f"{open_tasks} OPEN TASKS")
+        self.red.set_visible(open_tasks > 0)
+
         for child in self.listbox.get_children():
             self.listbox.remove(child)
         query = self.search.get_text().strip().lower() if hasattr(self, "search") else ""
         collapsed = self.app.store.ui["collapsed"]
         for key, name, _emoji in SECTIONS:
-            notes = [n for n in self.app.store.notes.values()
+            notes = [n for n in notes_all
                      if n.get("section") == key
                      and (not query or query in note_plain(n).lower())]
             if query and not notes:
@@ -757,25 +804,22 @@ class ManagerWindow(Gtk.ApplicationWindow):
         row = Gtk.ListBoxRow()
         row.note_id = None
         row.section = key
-        row.set_tooltip_text("Click to collapse or expand")
-        h = Gtk.Box(spacing=10)
+        row.set_tooltip_text("Click to fold or open")
+        h = Gtk.Box(spacing=8)
         h.get_style_context().add_class("dn-sec")
         row.add(h)
-        h.pack_start(self._icon("chevron-down" if is_open else "chevron-right"),
+        h.pack_start(self._icon("chevron-down" if is_open else "chevron-right", 13),
                      False, False, 0)
-        h.pack_start(self._icon(SECTION_ICONS[key], 17, self.palette["fg"]),
-                     False, False, 0)
-        lbl = Gtk.Label(label=name)
-        lbl.get_style_context().add_class("dn-sec-name")
+        lbl = Gtk.Label(label=name.upper())
+        lbl.get_style_context().add_class("dn-label")
+        lbl.get_style_context().add_class("dn-label-strong")
         h.pack_start(lbl, False, False, 0)
-
+        c = Gtk.Label(label=f"{count:02d}")
+        c.get_style_context().add_class("dn-label")
+        h.pack_start(c, False, False, 0)
         add = self._icon_button("plus", f"New {name.lower()} note",
                                 lambda *_: self.app.create_note(section=key))
         h.pack_end(add, False, False, 0)
-        c = Gtk.Label(label=f"{count} note" + ("" if count == 1 else "s"))
-        c.get_style_context().add_class("dn-muted")
-        c.get_style_context().add_class("dn-small")
-        h.pack_end(c, False, False, 0)
         return row
 
     def _make_row(self, note):
@@ -784,20 +828,14 @@ class ManagerWindow(Gtk.ApplicationWindow):
         row.set_tooltip_text("Click to show this note")
         if note.get("hidden"):
             row.get_style_context().add_class("dn-hidden-note")
-        h = Gtk.Box(spacing=10)
-        h.get_style_context().add_class("dn-note")
+        h = Gtk.Box(spacing=8)
+        h.get_style_context().add_class("dn-row")
         row.add(h)
-
-        dot = Gtk.Box()
-        dot.set_valign(Gtk.Align.CENTER)
-        dot.get_style_context().add_class("dn-dot")
-        dot.get_style_context().add_class(f"dn-dot-{note.get('color', DEFAULT_COLOR)}")
-        h.pack_start(dot, False, False, 0)
 
         lines = [ln.strip(" •◦▪☐☑") for ln in note_plain(note).splitlines() if ln.strip()]
         title = lines[0] if lines else "Empty note"
         sub = lines[1] if len(lines) > 1 else ""
-        texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         texts.set_valign(Gtk.Align.CENTER)
         t = Gtk.Label(label=title, xalign=0)
         t.set_ellipsize(3)  # Pango.EllipsizeMode.END
@@ -806,10 +844,15 @@ class ManagerWindow(Gtk.ApplicationWindow):
         if sub:
             s = Gtk.Label(label=sub, xalign=0)
             s.set_ellipsize(3)
-            s.get_style_context().add_class("dn-muted")
-            s.get_style_context().add_class("dn-small")
+            s.get_style_context().add_class("dn-note-sub")
             texts.pack_start(s, False, False, 0)
         h.pack_start(texts, True, True, 0)
+
+        done, total = task_count(note)
+        if total:
+            tc = Gtk.Label(label=f"{done}/{total}")
+            tc.get_style_context().add_class("dn-tasks")
+            h.pack_start(tc, False, False, 4)
 
         hidden = note.get("hidden")
         h.pack_start(self._icon_button(
@@ -825,10 +868,11 @@ class ManagerWindow(Gtk.ApplicationWindow):
 
     def _new_note_menu(self, btn):
         pop = Gtk.Popover.new(btn)
+        pop.get_style_context().add_class("dn-pop")
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         box.set_border_width(6)
         for key, name, _emoji in SECTIONS:
-            b = Gtk.ModelButton(text=f"{name} note")
+            b = Gtk.ModelButton(text=f"{name.upper()} NOTE")
             b.connect("clicked", lambda _b, k=key: self.app.create_note(section=k))
             box.pack_start(b, False, False, 0)
         pop.add(box)
@@ -837,25 +881,40 @@ class ManagerWindow(Gtk.ApplicationWindow):
 
     # -------------------------------------------------------------- sync --
     def _show_sync_status(self):
-        self.sync_label.set_text("Sync: " + self.app.sync.status)
+        self.sync_label.set_text("[" + self.app.sync.status.upper() + "]")
+
+    def _dialog(self, title):
+        dlg = Gtk.Dialog(title=title, transient_for=self, modal=True)
+        dlg.get_style_context().add_class("dn-dialog")
+        dlg.set_default_size(360, -1)
+        area = dlg.get_content_area()
+        area.set_spacing(10)
+        area.set_border_width(18)
+        return dlg, area
+
+    @staticmethod
+    def _dialog_button(dlg, label, resp, primary=False, danger=False):
+        b = dlg.add_button(label.upper(), resp)
+        b.get_style_context().add_class("dn-pill")
+        if primary:
+            b.get_style_context().add_class("dn-primary")
+        if danger:
+            b.get_style_context().add_class("dn-danger")
+        return b
 
     def _sync_dialog(self):
         sync = self.app.sync
-        dlg = Gtk.Dialog(title="Sync", transient_for=self, modal=True)
-        dlg.set_default_size(340, -1)
-        area = dlg.get_content_area()
-        area.set_spacing(8)
-        area.set_border_width(14)
+        dlg, area = self._dialog("Sync")
 
         if sync.signed_in:
             area.pack_start(Gtk.Label(label="Signed in as " + (sync.email or ""), xalign=0),
                             False, False, 0)
-            st = Gtk.Label(label=sync.status, xalign=0)
-            st.get_style_context().add_class("dn-muted")
+            st = Gtk.Label(label="[" + sync.status.upper() + "]", xalign=0)
+            st.get_style_context().add_class("dn-label")
             area.pack_start(st, False, False, 0)
-            dlg.add_button("Sign out", 1)
-            dlg.add_button("Sync now", 2)
-            dlg.add_button("Close", Gtk.ResponseType.CLOSE)
+            self._dialog_button(dlg, "Sign out", 1)
+            self._dialog_button(dlg, "Close", Gtk.ResponseType.CLOSE)
+            self._dialog_button(dlg, "Sync now", 2, primary=True)
             dlg.show_all()
             resp = dlg.run()
             dlg.destroy()
@@ -867,22 +926,30 @@ class ManagerWindow(Gtk.ApplicationWindow):
 
         info = Gtk.Label(xalign=0)
         info.set_line_wrap(True)
-        info.set_max_width_chars(40)
+        info.set_max_width_chars(42)
+        info.get_style_context().add_class("dn-muted")
         info.set_text("Use the same email and password on your phone. "
                       "First time? Type them and press Create account.")
         area.pack_start(info, False, False, 0)
-        email = Gtk.Entry(placeholder_text="Email")
-        pw = Gtk.Entry(placeholder_text="Password (6+ characters)", visibility=False)
-        pw.set_activates_default(True)
-        area.pack_start(email, False, False, 0)
-        area.pack_start(pw, False, False, 0)
+        for text, attr in (("EMAIL", "email"), ("PASSWORD", "pw")):
+            l = Gtk.Label(label=text, xalign=0)
+            l.get_style_context().add_class("dn-label")
+            area.pack_start(l, False, False, 0)
+            e = Gtk.Entry()
+            if attr == "pw":
+                e.set_visibility(False)
+                e.set_activates_default(True)
+                pw = e
+            else:
+                email = e
+            area.pack_start(e, False, False, 0)
         msg = Gtk.Label(xalign=0)
         msg.set_line_wrap(True)
-        msg.set_max_width_chars(40)
+        msg.set_max_width_chars(42)
         area.pack_start(msg, False, False, 0)
-        dlg.add_button("Cancel", Gtk.ResponseType.CANCEL)
-        create = dlg.add_button("Create account", 1)
-        signin = dlg.add_button("Sign in", 2)
+        self._dialog_button(dlg, "Cancel", Gtk.ResponseType.CANCEL)
+        create = self._dialog_button(dlg, "Create account", 1)
+        signin = self._dialog_button(dlg, "Sign in", 2, primary=True)
         signin.set_can_default(True)
         signin.grab_default()
         dlg.show_all()
@@ -895,7 +962,7 @@ class ManagerWindow(Gtk.ApplicationWindow):
             if not e or len(p) < 6:
                 msg.set_text("Type your email and a password of 6 or more characters.")
                 return
-            msg.set_text("Working…")
+            msg.set_text("[WORKING…]")
             create.set_sensitive(False)
             signin.set_sensitive(False)
 
@@ -946,16 +1013,18 @@ class ManagerWindow(Gtk.ApplicationWindow):
         if note is None:
             return
         if note.get("text", "").strip():
-            dlg = Gtk.MessageDialog(
-                transient_for=self, modal=True,
-                message_type=Gtk.MessageType.QUESTION,
-                buttons=Gtk.ButtonsType.NONE,
-                text="Delete this note?")
-            dlg.format_secondary_text("This can't be undone.")
-            dlg.add_buttons("Cancel", Gtk.ResponseType.CANCEL,
-                            "Delete", Gtk.ResponseType.OK)
-            dlg.get_widget_for_response(Gtk.ResponseType.OK) \
-               .get_style_context().add_class("destructive-action")
+            dlg, area = self._dialog("Delete")
+            t = Gtk.Label(label="Delete this note?", xalign=0)
+            area.pack_start(t, False, False, 0)
+            sub = Gtk.Label(label="It goes from this computer and your phone. This can't be undone.",
+                            xalign=0)
+            sub.set_line_wrap(True)
+            sub.set_max_width_chars(42)
+            sub.get_style_context().add_class("dn-muted")
+            area.pack_start(sub, False, False, 0)
+            self._dialog_button(dlg, "Cancel", Gtk.ResponseType.CANCEL)
+            self._dialog_button(dlg, "Delete", Gtk.ResponseType.OK, danger=True)
+            dlg.show_all()
             resp = dlg.run()
             dlg.destroy()
             if resp != Gtk.ResponseType.OK:
@@ -977,11 +1046,17 @@ class DeskNotesApp(Gtk.Application):
 
     def do_startup(self):
         Gtk.Application.do_startup(self)
-        provider = Gtk.CssProvider()
-        provider.load_from_data(CSS.encode())
+        self._theme = Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_screen(
-            Gdk.Screen.get_default(), provider,
+            Gdk.Screen.get_default(), self._theme,
             Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self._theme.load_from_data(THEME_CSS.format(**palette()).encode())
+        try:   # follow Ubuntu when it switches between light and dark
+            self._iface = Gio.Settings.new("org.gnome.desktop.interface")
+            self._iface.connect("changed::color-scheme", lambda *_: self.apply_theme())
+            self._iface.connect("changed::gtk-theme", lambda *_: self.apply_theme())
+        except Exception:
+            self._iface = None
         self.store = Store()
         self.store.on_change = self._store_changed
         self.sync = Sync(self.store, DATA_DIR)
@@ -1025,6 +1100,13 @@ class DeskNotesApp(Gtk.Application):
 
     def do_activate(self):
         self.show_manager()
+
+    def apply_theme(self):
+        self._theme.load_from_data(THEME_CSS.format(**palette()).encode())
+        for w in self.windows.values():
+            w.apply_theme()
+        if self.manager is not None:
+            self.manager.refresh()
 
     # -- windows
     def _window_for(self, nid):

@@ -28,6 +28,12 @@ mkdir -p "$APP_DIR" "$DESKTOP_DIR" "$AUTOSTART_DIR"
 cp "$HERE/desknotes.py" "$HERE/richtext.py" "$HERE/icons.py" "$HERE/sync.py" "$APP_DIR/"
 chmod +x "$APP_DIR/desknotes.py"
 
+echo "Installing the fonts (Doto, Space Grotesk, Space Mono)..."
+FONT_DIR="$HOME/.local/share/fonts/desknotes"
+mkdir -p "$FONT_DIR"
+cp "$HERE"/fonts/*.ttf "$FONT_DIR/"
+fc-cache -f "$FONT_DIR" >/dev/null 2>&1 || true
+
 ICON_DIR="$HOME/.local/share/icons/hicolor/scalable/apps"
 mkdir -p "$ICON_DIR"
 cp "$HERE/desknotes.svg" "$ICON_DIR/desknotes.svg"

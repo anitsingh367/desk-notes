@@ -5,6 +5,7 @@ rm -rf "$HOME/.local/lib/desknotes"
 rm -f "$HOME/.local/share/applications/desknotes.desktop"
 rm -f "$HOME/.config/autostart/desknotes.desktop"
 rm -f "$HOME/.local/share/icons/hicolor/scalable/apps/desknotes.svg"
+rm -rf "$HOME/.local/share/fonts/desknotes"
 
 if [ "$1" = "--delete-notes" ]; then
     rm -rf "$HOME/.local/share/desknotes"

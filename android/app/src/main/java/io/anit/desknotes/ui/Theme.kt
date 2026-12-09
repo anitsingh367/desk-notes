@@ -56,7 +56,7 @@ val LocalN = staticCompositionLocalOf { NDark }
 
 /** Dot-matrix: big numbers and the odd headline only. */
 val Dot = FontFamily(
-    Font(R.font.doto, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(800))),
+    Font(R.font.doto, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
 )
 
 /** Note text. */
