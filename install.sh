@@ -25,7 +25,7 @@ fi
 
 echo "Copying the app..."
 mkdir -p "$APP_DIR" "$DESKTOP_DIR" "$AUTOSTART_DIR"
-cp "$HERE/desknotes.py" "$HERE/richtext.py" "$HERE/icons.py" "$APP_DIR/"
+cp "$HERE/desknotes.py" "$HERE/richtext.py" "$HERE/icons.py" "$HERE/sync.py" "$APP_DIR/"
 chmod +x "$APP_DIR/desknotes.py"
 
 ICON_DIR="$HOME/.local/share/icons/hicolor/scalable/apps"

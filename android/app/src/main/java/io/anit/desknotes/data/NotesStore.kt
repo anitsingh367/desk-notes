@@ -28,6 +28,10 @@ object NotesStore {
 
     /** Called after every change (widgets refresh themselves here). */
     var onChanged: ((Context) -> Unit)? = null
+    /** Called after a change made on this phone (starts a sync). */
+    var onEdited: (() -> Unit)? = null
+    /** Called when the user deletes a note here (tells other devices). */
+    var onDeleted: ((Note) -> Unit)? = null
 
     @Synchronized
     fun init(context: Context) {
@@ -56,6 +60,7 @@ object NotesStore {
         val note = Note(section = section, color = color, text = text)
         _notes.value = _notes.value + note
         changed()
+        onEdited?.invoke()
         return note
     }
 
@@ -64,7 +69,7 @@ object NotesStore {
         _notes.value = _notes.value.map {
             if (it.id == id) { hit = true; change(it).copy(updated = System.currentTimeMillis()) } else it
         }
-        if (hit) changed()
+        if (hit) { changed(); onEdited?.invoke() }
     }
 
     fun setText(id: String, text: String) = update(id) { it.copy(text = text) }
@@ -72,6 +77,27 @@ object NotesStore {
     fun toggleCheck(id: String, line: Int) = update(id) { it.copy(text = Markdown.toggleCheck(it.text, line)) }
 
     fun delete(id: String) {
+        val gone = get(id) ?: return
+        _notes.value = _notes.value.filterNot { it.id == id }
+        changed()
+        onDeleted?.invoke(gone)
+    }
+
+    /** A note changed (or appeared) on another device. Keeps this phone's
+     *  own settings such as pinning. */
+    fun applyRemote(id: String, text: String, color: String, section: String, created: Long, updated: Long): Note {
+        val old = get(id)
+        val note = (old ?: Note(id = id)).copy(
+            text = text, color = color, section = section, created = created, updated = updated,
+        )
+        _notes.value = if (old == null) _notes.value + note else _notes.value.map { if (it.id == id) note else it }
+        changed()
+        return note
+    }
+
+    /** A note was deleted on another device. */
+    fun removeRemote(id: String) {
+        if (get(id) == null) return
         _notes.value = _notes.value.filterNot { it.id == id }
         changed()
     }

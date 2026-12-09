@@ -16,6 +16,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.anit.desknotes.data.NotesStore
+import io.anit.desknotes.data.Sync
 import io.anit.desknotes.ui.DeskNotesTheme
 import io.anit.desknotes.ui.EditorScreen
 import io.anit.desknotes.ui.ManagerScreen
@@ -45,6 +46,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        Sync.visible = true
+        Sync.kick()
         // Back from the "display over other apps" setting: start the drawer if allowed.
         Edge.ensureRunning(this)
         if (Build.VERSION.SDK_INT >= 33 && Edge.isEnabled(this) &&
@@ -54,6 +57,12 @@ class MainActivity : ComponentActivity() {
             getSharedPreferences("edge", 0).edit().putBoolean("asked_notify", true).apply()
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7)
         }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        Sync.visible = false
+        Sync.kick() // send anything typed just now
     }
 
     override fun onNewIntent(intent: Intent) {

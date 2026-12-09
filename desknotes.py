@@ -31,6 +31,7 @@ from gi.repository import Gdk, GLib, Gio, Gtk  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from richtext import RichEditor, md_to_plain, plain_to_md  # noqa: E402
 from icons import icon_image  # noqa: E402
+from sync import Sync, fingerprint, now_ms  # noqa: E402
 
 APP_ID = "io.anit.DeskNotes"
 DATA_DIR = os.path.join(GLib.get_user_data_dir(), "desknotes")
@@ -119,7 +120,12 @@ class Store:
         self.ui = {"collapsed": []}   # manager settings (collapsed sections)
         self._save_pending = None
         self.on_change = None     # called after any change (manager refresh)
+        self.on_edit = None       # called after a change made here (starts a sync)
+        self.on_remote_update = None   # (id) a note changed on another device
+        self.on_remote_delete = None   # (id) a note was deleted on another device
         self.load()
+        # what each note looked like last time, to notice real edits
+        self._fps = {nid: fingerprint(n) for nid, n in self.notes.items()}
 
     def load(self):
         try:
@@ -155,8 +161,16 @@ class Store:
         os.replace(tmp, DATA_FILE)  # never leaves a half-written file
         return False
 
-    def changed(self):
+    def changed(self, from_sync=False):
         """Something changed: save a moment later and tell the manager."""
+        for nid, n in self.notes.items():
+            fp = fingerprint(n)
+            if self._fps.get(nid) != fp:
+                self._fps[nid] = fp
+                if not from_sync:
+                    n["updated"] = now_ms()   # when its content last changed
+        if not from_sync and self.on_edit:
+            self.on_edit()
         if self._save_pending:
             GLib.source_remove(self._save_pending)
         self._save_pending = GLib.timeout_add(600, self._timer_save)
@@ -175,15 +189,47 @@ class Store:
                 "on_top": False, "all_workspaces": False,
                 "hidden": False, "created": time.time(),
                 "format": "md", "zoom": 1.0, "toolbar": True,
-                "section": section}
+                "section": section, "updated": now_ms()}
         self.notes[nid] = note
         self.changed()
         return note
 
     def delete(self, nid):
-        self.notes.pop(nid, None)
+        note = self.notes.pop(nid, None)
+        self._fps.pop(nid, None)
+        if note is not None and self.on_delete:
+            self.on_delete(nid, note)
         self.changed()
         self.save_now()
+
+    # -- used by sync
+    on_delete = None
+
+    def add_synced_note(self, nid, data):
+        """A note that was made on another device."""
+        note = {"id": nid, "text": "", "color": DEFAULT_COLOR,
+                "x": None, "y": None, "w": 260, "h": 240,
+                "on_top": False, "all_workspaces": False,
+                "hidden": True, "created": time.time(),
+                "format": "md", "zoom": 1.0, "toolbar": True,
+                "section": "work"}
+        note.update({k: data[k] for k in ("text", "color", "section", "created") if k in data})
+        if note["section"] not in SECTION_NAMES:
+            note["section"] = "work"
+        self.notes[nid] = note
+        return note
+
+    before_remote = lambda self, nid: None   # replaced by the app
+
+    def remote_updated(self, nid):
+        if self.on_remote_update:
+            self.on_remote_update(nid)
+
+    def remote_deleted(self, nid):
+        if nid in self.notes and self.on_remote_delete:
+            self.on_remote_delete(nid)
+        self.notes.pop(nid, None)
+        self._fps.pop(nid, None)
 
 
 # ------------------------------------------------------------- note window --
@@ -370,6 +416,19 @@ class NoteWindow(Gtk.Window):
         if len(first) > 40:
             first = first[:40] + "…"
         self.set_title(first or "Empty note")
+
+    def load_remote(self):
+        """The note was changed on another device: show the new version."""
+        ed = self.editor
+        md = self.note.get("text", "")
+        if ed.to_markdown() != md:
+            pos = ed._cursor().get_offset()
+            ed.load(md)
+            buf = self.textview.get_buffer()
+            buf.place_cursor(buf.get_iter_at_offset(min(pos, buf.get_char_count())))
+            ed._snapshot()
+        self._apply_color(self.note.get("color", DEFAULT_COLOR))
+        self._update_title()
 
     def _on_commit(self, md):
         changed = (self.note.get("text") != md or self.note.get("format") != "md"
@@ -619,6 +678,22 @@ class ManagerWindow(Gtk.ApplicationWindow):
         hint.get_style_context().add_class("dn-hint")
         box.pack_start(hint, False, False, 0)
 
+        foot = Gtk.Box(spacing=8)
+        foot.set_margin_start(14); foot.set_margin_end(14); foot.set_margin_bottom(10)
+        self.sync_label = Gtk.Label(xalign=0)
+        self.sync_label.get_style_context().add_class("dn-muted")
+        self.sync_label.get_style_context().add_class("dn-small")
+        self.sync_label.set_ellipsize(3)
+        foot.pack_start(self.sync_label, True, True, 0)
+        sync_btn = Gtk.Button(label="Sync…")
+        sync_btn.get_style_context().add_class("dn-btn")
+        sync_btn.set_tooltip_text("Keep notes the same on your phone and this computer")
+        sync_btn.connect("clicked", lambda *_: self._sync_dialog())
+        foot.pack_end(sync_btn, False, False, 0)
+        box.pack_start(foot, False, False, 0)
+        app.sync.on_status = self._show_sync_status
+        self._show_sync_status()
+
         self.connect("delete-event", self._on_close)   # closing only hides
         self._refresh_pending = None
         self.refresh()
@@ -760,6 +835,80 @@ class ManagerWindow(Gtk.ApplicationWindow):
         pop.show_all()
         pop.popup()
 
+    # -------------------------------------------------------------- sync --
+    def _show_sync_status(self):
+        self.sync_label.set_text("Sync: " + self.app.sync.status)
+
+    def _sync_dialog(self):
+        sync = self.app.sync
+        dlg = Gtk.Dialog(title="Sync", transient_for=self, modal=True)
+        dlg.set_default_size(340, -1)
+        area = dlg.get_content_area()
+        area.set_spacing(8)
+        area.set_border_width(14)
+
+        if sync.signed_in:
+            area.pack_start(Gtk.Label(label="Signed in as " + (sync.email or ""), xalign=0),
+                            False, False, 0)
+            st = Gtk.Label(label=sync.status, xalign=0)
+            st.get_style_context().add_class("dn-muted")
+            area.pack_start(st, False, False, 0)
+            dlg.add_button("Sign out", 1)
+            dlg.add_button("Sync now", 2)
+            dlg.add_button("Close", Gtk.ResponseType.CLOSE)
+            dlg.show_all()
+            resp = dlg.run()
+            dlg.destroy()
+            if resp == 1:
+                sync.sign_out()
+            elif resp == 2:
+                sync.kick()
+            return
+
+        info = Gtk.Label(xalign=0)
+        info.set_line_wrap(True)
+        info.set_max_width_chars(40)
+        info.set_text("Use the same email and password on your phone. "
+                      "First time? Type them and press Create account.")
+        area.pack_start(info, False, False, 0)
+        email = Gtk.Entry(placeholder_text="Email")
+        pw = Gtk.Entry(placeholder_text="Password (6+ characters)", visibility=False)
+        pw.set_activates_default(True)
+        area.pack_start(email, False, False, 0)
+        area.pack_start(pw, False, False, 0)
+        msg = Gtk.Label(xalign=0)
+        msg.set_line_wrap(True)
+        msg.set_max_width_chars(40)
+        area.pack_start(msg, False, False, 0)
+        dlg.add_button("Cancel", Gtk.ResponseType.CANCEL)
+        create = dlg.add_button("Create account", 1)
+        signin = dlg.add_button("Sign in", 2)
+        signin.set_can_default(True)
+        signin.grab_default()
+        dlg.show_all()
+
+        def on_response(_d, resp):
+            if resp not in (1, 2):
+                dlg.destroy()
+                return
+            e, p = email.get_text().strip(), pw.get_text()
+            if not e or len(p) < 6:
+                msg.set_text("Type your email and a password of 6 or more characters.")
+                return
+            msg.set_text("Working…")
+            create.set_sensitive(False)
+            signin.set_sensitive(False)
+
+            def done(err):
+                create.set_sensitive(True)
+                signin.set_sensitive(True)
+                if err:
+                    msg.set_text(err)
+                else:
+                    dlg.destroy()
+            sync.sign_in(e, p, resp == 1, done)
+        dlg.connect("response", on_response)
+
     # ----------------------------------------------------------- actions --
     def _on_row_activated(self, listbox, row):
         if row.note_id is None:              # section header: collapse/expand
@@ -835,6 +984,14 @@ class DeskNotesApp(Gtk.Application):
             Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.store = Store()
         self.store.on_change = self._store_changed
+        self.sync = Sync(self.store, DATA_DIR)
+        self._sync_soon = None
+        self.store.on_edit = self._edited
+        self.store.on_delete = self.sync.note_deleted
+        self.store.before_remote = self._flush_editor
+        self.store.on_remote_update = self._remote_update
+        self.store.on_remote_delete = self._remote_delete
+        self.sync.start()
         # Keep running while notes are on screen, even with no manager.
         self.hold()
 
@@ -880,6 +1037,35 @@ class DeskNotesApp(Gtk.Application):
     def _store_changed(self):
         if self.manager is not None:
             self.manager.schedule_refresh()
+
+    # -- sync
+    def _edited(self):
+        """A change made on this computer: sync it shortly."""
+        if not self.sync.signed_in:
+            return
+        if self._sync_soon:
+            GLib.source_remove(self._sync_soon)
+        self._sync_soon = GLib.timeout_add(1500, self._sync_now)
+
+    def _sync_now(self):
+        self._sync_soon = None
+        self.sync.kick()
+        return False
+
+    def _flush_editor(self, nid):
+        win = self.windows.get(nid)
+        if win is not None:
+            win.editor.flush()
+
+    def _remote_update(self, nid):
+        win = self.windows.get(nid)
+        if win is not None:
+            win.load_remote()
+
+    def _remote_delete(self, nid):
+        win = self.windows.pop(nid, None)
+        if win is not None:
+            win.destroy()
 
     def show_manager(self):
         if self.manager is None:
@@ -957,6 +1143,8 @@ class DeskNotesApp(Gtk.Application):
         notes_open = any(w.get_visible() for w in self.windows.values())
         if not manager_open and not notes_open and not self._quitting:
             self._quitting = True
+            self.store.save_now()
+            self.sync.flush_blocking()
             self.store.save_now()
             self.release()
             self.quit()

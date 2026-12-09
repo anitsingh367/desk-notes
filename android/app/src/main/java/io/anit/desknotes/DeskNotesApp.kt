@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.glance.appwidget.updateAll
 import io.anit.desknotes.data.NotesStore
+import io.anit.desknotes.data.Sync
 import io.anit.desknotes.overlay.Edge
 import io.anit.desknotes.widget.NothingWidget
 import io.anit.desknotes.widget.PaperWidget
@@ -32,6 +33,7 @@ class DeskNotesApp : Application() {
                 NothingWidget().updateAll(ctx)
             }
         }
+        Sync.init(this)
     }
 }
 

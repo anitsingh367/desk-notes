@@ -1,0 +1,307 @@
+package io.anit.desknotes.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Cloud sync with the desktop app (Supabase). Same rules as the desktop's
+ * sync.py: only text, colour, section and creation time travel; the newest
+ * edit wins; deleted notes leave a small "deleted" marker on the server.
+ */
+object Sync {
+    private const val URL_BASE = "https://wvykmlwcicikdizwujit.supabase.co"
+    private const val KEY = "sb_publishable_Lp9T_szMXq1vcgunu6A7nQ_rhvpKC3Y"
+
+    private lateinit var prefs: SharedPreferences
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val kicks = Channel<Unit>(Channel.CONFLATED)
+    private val mutex = Mutex()
+    private var started = false
+    private var editJob: Job? = null
+
+    private var token: String? = null
+    private var tokenUntil = 0L
+
+    private val _status = MutableStateFlow("Not signed in")
+    val status: StateFlow<String> = _status
+    private val _email = MutableStateFlow<String?>(null)
+    /** The signed-in email, or null. */
+    val email: StateFlow<String?> = _email
+
+    /** True while the app is on screen: sync more often. */
+    @Volatile var visible = false
+
+    private val signedIn get() = prefs.getString("refresh", null) != null
+
+    fun init(context: Context) {
+        if (started) return
+        started = true
+        prefs = context.applicationContext.getSharedPreferences("sync", Context.MODE_PRIVATE)
+        if (signedIn) {
+            _email.value = prefs.getString("email", null)
+            _status.value = "Signed in"
+        }
+        NotesStore.onEdited = {
+            editJob?.cancel()
+            editJob = scope.launch { delay(1500); kick() }
+        }
+        NotesStore.onDeleted = { note -> noteDeleted(note) }
+        scope.launch {
+            while (true) {
+                if (signedIn) runOnce()
+                withTimeoutOrNull(if (visible) 8_000L else 60_000L) { kicks.receive() }
+            }
+        }
+    }
+
+    fun kick() { kicks.trySend(Unit) }
+
+    // ------------------------------------------------------------ state --
+    private fun synced(): JSONObject = JSONObject(prefs.getString("synced", "{}")!!)
+    private fun deletes(): JSONObject = JSONObject(prefs.getString("deletes", "{}")!!)
+
+    private fun noteDeleted(note: Note) {
+        if (!signedIn) return
+        if (!synced().has(note.id) && note.text.isBlank()) return
+        val d = deletes().put(note.id, System.currentTimeMillis())
+        prefs.edit().putString("deletes", d.toString()).apply()
+        kick()
+    }
+
+    private fun shared(n: Note): JSONObject = JSONObject()
+        .put("text", n.text).put("color", n.color).put("section", n.section)
+        .put("created", n.created / 1000.0)
+
+    private fun fingerprint(n: Note): String {
+        val s = "${n.text}\u0000${n.color}\u0000${n.section}\u0000${n.created}"
+        return MessageDigest.getInstance("SHA-1").digest(s.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+    }
+
+    // ------------------------------------------------------- sign in/out --
+    /** Returns null when signed in, or a message to show. */
+    suspend fun signIn(email: String, password: String, create: Boolean): String? {
+        val body = JSONObject().put("email", email).put("password", password)
+        return try {
+            val r = withContext(Dispatchers.IO) {
+                if (create) {
+                    val s = request("POST", "/auth/v1/signup", body.toString(), null) as JSONObject
+                    if (!s.has("access_token")) return@withContext null
+                }
+                request("POST", "/auth/v1/token?grant_type=password", body.toString(), null) as JSONObject
+            } ?: return "Account made. Open the email from Supabase, tap the link, then sign in here."
+            token = r.getString("access_token")
+            tokenUntil = System.currentTimeMillis() + (r.optLong("expires_in", 3600) - 60) * 1000
+            prefs.edit()
+                .putString("email", email)
+                .putString("user_id", r.getJSONObject("user").getString("id"))
+                .putString("refresh", r.getString("refresh_token"))
+                .remove("cursor").putString("synced", "{}").putString("deletes", "{}")
+                .apply()
+            _email.value = email
+            _status.value = "Signed in"
+            kick()
+            null
+        } catch (e: SyncError) {
+            e.message
+        }
+    }
+
+    fun signOut() {
+        prefs.edit().clear().apply()
+        token = null
+        _email.value = null
+        _status.value = "Not signed in"
+    }
+
+    // ------------------------------------------------------------- sync --
+    private class Push(val id: String, val updated: Long, val deleted: Boolean, val data: JSONObject, val fp: String?)
+
+    private suspend fun runOnce(): Unit = mutex.withLock {
+        val refresh = prefs.getString("refresh", null) ?: return@withLock
+        val userId = prefs.getString("user_id", null) ?: return@withLock
+        val cursor = prefs.getString("cursor", null)
+
+        // what to send (read on the main thread)
+        val synced0 = synced()
+        val push = mutableListOf<Push>()
+        for (n in NotesStore.notes.value) {
+            val fp = fingerprint(n)
+            if (synced0.optString(n.id, "") == fp) continue
+            if (n.text.isBlank() && !synced0.has(n.id)) continue // new empty note: wait for text
+            push.add(Push(n.id, n.updated, false, shared(n), fp))
+        }
+        val dels = deletes()
+        dels.keys().forEach { push.add(Push(it, dels.getLong(it), true, JSONObject(), null)) }
+
+        var rows = JSONArray()
+        val accepted = mutableSetOf<String>()
+        var newRefresh: String? = null
+        try {
+            withContext(Dispatchers.IO) {
+                val tok = token?.takeIf { System.currentTimeMillis() < tokenUntil } ?: run {
+                    val r = request("POST", "/auth/v1/token?grant_type=refresh_token",
+                        JSONObject().put("refresh_token", refresh).toString(), null) as JSONObject
+                    token = r.getString("access_token")
+                    tokenUntil = System.currentTimeMillis() + (r.optLong("expires_in", 3600) - 60) * 1000
+                    newRefresh = r.getString("refresh_token")
+                    token!!
+                }
+                var q = "/rest/v1/notes?select=id,updated,deleted,data,changed_at&order=changed_at.asc"
+                if (cursor != null) q += "&changed_at=gt." + URLEncoder.encode(cursor, "UTF-8")
+                rows = request("GET", q, null, tok) as JSONArray
+                if (push.isNotEmpty()) {
+                    val body = JSONArray()
+                    push.forEach {
+                        body.put(JSONObject().put("user_id", userId).put("id", it.id)
+                            .put("updated", it.updated).put("deleted", it.deleted).put("data", it.data))
+                    }
+                    val back = request("POST", "/rest/v1/notes?on_conflict=user_id,id", body.toString(), tok,
+                        "resolution=merge-duplicates,return=representation") as JSONArray
+                    for (i in 0 until back.length()) accepted.add(back.getJSONObject(i).getString("id"))
+                    val refused = push.map { it.id }.filter { it !in accepted }
+                    if (refused.isNotEmpty()) {
+                        val ids = refused.joinToString(",") { "\"$it\"" }
+                        val more = request("GET",
+                            "/rest/v1/notes?select=id,updated,deleted,data,changed_at&id=in.(" +
+                                URLEncoder.encode(ids, "UTF-8") + ")", null, tok) as JSONArray
+                        for (i in 0 until more.length()) rows.put(more.get(i))
+                    }
+                }
+            }
+        } catch (e: SyncError) {
+            newRefresh?.let { prefs.edit().putString("refresh", it).apply() }
+            if (e.auth) {
+                signOut()
+                _status.value = "Signed out - please sign in again"
+            } else {
+                _status.value = "Offline - will retry"
+            }
+            return@withLock
+        } catch (e: Exception) {
+            _status.value = "Sync problem: ${e.message}"
+            return@withLock
+        }
+        if (prefs.getString("refresh", null) != refresh) return@withLock // signed out meanwhile
+
+        // apply (main thread). Server rows first, using the old "synced" marks.
+        val synced = synced()
+        val deletes = deletes()
+        var newCursor = cursor
+        for (i in 0 until rows.length()) {
+            val row = rows.getJSONObject(i)
+            val id = row.getString("id")
+            val updated = row.getLong("updated")
+            val at = row.optString("changed_at", "")
+            if (at.isNotEmpty() && (newCursor == null || at > newCursor!!)) newCursor = at
+            val local = NotesStore.get(id)
+            val dirty = local != null && synced.optString(id, "") != fingerprint(local)
+            if (row.getBoolean("deleted")) {
+                if (local != null && (!dirty || local.updated <= updated)) NotesStore.removeRemote(id)
+                synced.remove(id)
+                if (deletes.has(id) && deletes.getLong(id) <= updated) deletes.remove(id)
+                continue
+            }
+            if (deletes.has(id)) {
+                if (deletes.getLong(id) >= updated) continue
+                deletes.remove(id) // edited elsewhere after we deleted it
+            }
+            if (local != null && dirty && local.updated > updated) continue // ours is newer
+            val d = row.optJSONObject("data") ?: JSONObject()
+            val n = NotesStore.applyRemote(
+                id = id,
+                text = d.optString("text", local?.text ?: ""),
+                color = d.optString("color", local?.color ?: "yellow").ifBlank { "yellow" },
+                section = if (d.optString("section", local?.section ?: "work") == "personal") "personal" else "work",
+                created = if (d.has("created")) (d.getDouble("created") * 1000).toLong() else (local?.created ?: System.currentTimeMillis()),
+                updated = updated,
+            )
+            synced.put(id, fingerprint(n))
+        }
+        for (p in push) {
+            if (p.id !in accepted) continue
+            if (p.deleted) {
+                if (deletes.optLong(p.id, -1) == p.updated) deletes.remove(p.id)
+                synced.remove(p.id)
+            } else {
+                synced.put(p.id, p.fp)
+            }
+        }
+        prefs.edit().apply {
+            putString("synced", synced.toString())
+            putString("deletes", deletes.toString())
+            if (newCursor != null) putString("cursor", newCursor)
+            newRefresh?.let { putString("refresh", it) }
+        }.apply()
+        _status.value = "Synced " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+    }
+
+    // ------------------------------------------------------------- http --
+    private class SyncError(msg: String, val auth: Boolean = false) : Exception(msg)
+
+    private fun request(method: String, path: String, body: String?, auth: String?, prefer: String? = null): Any {
+        val c = try {
+            URL(URL_BASE + path).openConnection() as HttpURLConnection
+        } catch (e: IOException) {
+            throw SyncError("No connection")
+        }
+        try {
+            c.requestMethod = method
+            c.connectTimeout = 15_000
+            c.readTimeout = 20_000
+            c.setRequestProperty("apikey", KEY)
+            c.setRequestProperty("Authorization", "Bearer " + (auth ?: KEY))
+            c.setRequestProperty("Content-Type", "application/json")
+            if (prefer != null) c.setRequestProperty("Prefer", prefer)
+            if (body != null) {
+                c.doOutput = true
+                c.outputStream.use { it.write(body.toByteArray()) }
+            }
+            val code = c.responseCode
+            val text = (if (code in 200..299) c.inputStream else c.errorStream)
+                ?.bufferedReader()?.use { it.readText() } ?: ""
+            if (code !in 200..299) {
+                val msg = try {
+                    val o = JSONObject(text)
+                    o.optString("msg").ifBlank { o.optString("error_description") }
+                        .ifBlank { o.optString("message") }.ifBlank { o.optString("error") }
+                } catch (e: Exception) { "" }.ifBlank { "Server said $code" }
+                val authProblem = path.contains("grant_type=refresh_token") && code in 400..401
+                throw SyncError(msg, authProblem)
+            }
+            val t = text.trim()
+            return when {
+                t.startsWith("[") -> JSONArray(t)
+                t.startsWith("{") -> JSONObject(t)
+                else -> JSONArray()
+            }
+        } catch (e: IOException) {
+            throw SyncError("No connection")
+        } finally {
+            c.disconnect()
+        }
+    }
+}

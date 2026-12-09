@@ -58,6 +58,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.anit.desknotes.data.Note
 import io.anit.desknotes.data.NotesStore
+import io.anit.desknotes.data.Sync
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.text.KeyboardOptions
+import kotlinx.coroutines.launch
 import io.anit.desknotes.overlay.Edge
 
 private val SECTIONS = listOf(
@@ -74,6 +80,8 @@ fun ManagerScreen(onOpen: (String) -> Unit) {
     var newMenu by remember { mutableStateOf(false) }
     var toDelete by remember { mutableStateOf<Note?>(null) }
     var edgeOn by remember { mutableStateOf(Edge.isEnabled(context)) }
+    var syncOpen by remember { mutableStateOf(false) }
+    val syncStatus by Sync.status.collectAsState()
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
     fun newNote(section: String) {
@@ -136,7 +144,17 @@ fun ManagerScreen(onOpen: (String) -> Unit) {
                 item { Text("No notes match your search.", color = muted, modifier = Modifier.padding(30.dp)) }
             }
         }
+        Row(
+            Modifier.fillMaxWidth().clickable { syncOpen = true }.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Sync: $syncStatus", color = muted, fontSize = 13.sp, modifier = Modifier.weight(1f),
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Sync…", color = MaterialTheme.colorScheme.primary, fontSize = 14.sp)
+        }
     }
+
+    if (syncOpen) SyncDialog(onClose = { syncOpen = false })
 
     toDelete?.let { n ->
         AlertDialog(
@@ -194,4 +212,61 @@ private fun NoteRow(note: Note, onOpen: () -> Unit, onPin: () -> Unit, onMove: (
             Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete this note")
         }
     }
+}
+
+
+@Composable
+private fun SyncDialog(onClose: () -> Unit) {
+    val signedIn by Sync.email.collectAsState()
+    val status by Sync.status.collectAsState()
+    val scope = rememberCoroutineScope()
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+    var working by remember { mutableStateOf(false) }
+
+    if (signedIn != null) {
+        AlertDialog(
+            onDismissRequest = onClose,
+            title = { Text("Sync") },
+            text = { Column { Text("Signed in as $signedIn"); Spacer(Modifier.height(6.dp)); Text(status, fontSize = 13.sp) } },
+            confirmButton = { TextButton(onClick = { Sync.kick(); onClose() }) { Text("Sync now") } },
+            dismissButton = { TextButton(onClick = { Sync.signOut(); onClose() }) { Text("Sign out") } },
+        )
+        return
+    }
+
+    fun go(create: Boolean) {
+        if (email.isBlank() || password.length < 6) {
+            message = "Type your email and a password of 6 or more characters."
+            return
+        }
+        working = true
+        message = "Working…"
+        scope.launch {
+            val err = Sync.signIn(email.trim(), password, create)
+            working = false
+            if (err == null) { onClose() } else { message = err }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Sync with your computer") },
+        text = {
+            Column {
+                Text("Use the same email and password on your computer. First time? Type them and tap Create account.", fontSize = 13.sp)
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(email, { email = it }, label = { Text("Email") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(password, { password = it }, label = { Text("Password") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                if (message.isNotEmpty()) { Spacer(Modifier.height(8.dp)); Text(message, fontSize = 13.sp) }
+            }
+        },
+        confirmButton = { TextButton(enabled = !working, onClick = { go(false) }) { Text("Sign in") } },
+        dismissButton = { TextButton(enabled = !working, onClick = { go(true) }) { Text("Create account") } },
+    )
 }
