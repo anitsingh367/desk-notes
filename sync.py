@@ -83,7 +83,7 @@ class Sync:
         self.store = store
         self.path = os.path.join(data_dir, "sync.json")
         self.state = {"email": None, "user_id": None, "refresh": None,
-                      "cursor": None, "synced": {}, "deletes": {}}
+                      "cursor": None, "labels_cursor": None, "synced": {}, "deletes": {}}
         self._token = None
         self._token_until = 0
         self._busy = False
@@ -92,6 +92,7 @@ class Sync:
         self._gen = 0  # bumped on sign in/out so old results are dropped
         self.status = "Not signed in"
         self.on_status = None  # called on the main thread when status changes
+        self.tags = None       # task labels (tags.Tags), set by the app
         self._load()
 
     # ------------------------------------------------------------ state --
@@ -161,7 +162,9 @@ class Sync:
     def _signed_in(self, r, email):
         self.state.update({"email": email, "user_id": r["user"]["id"],
                            "refresh": r["refresh_token"], "cursor": None,
-                           "synced": {}, "deletes": {}})
+                           "labels_cursor": None, "synced": {}, "deletes": {}})
+        if self.tags:
+            self.tags.reset()
         self._gen += 1
         self._token = r["access_token"]
         self._token_until = time.time() + int(r.get("expires_in", 3600)) - 60
@@ -234,7 +237,9 @@ class Sync:
                          "data": {}, "_fp": None})
         return {"gen": self._gen, "refresh": self.state["refresh"],
                 "user_id": self.state["user_id"],
-                "cursor": self.state["cursor"], "push": push}
+                "cursor": self.state["cursor"], "push": push,
+                "labels": self.tags.pending() if self.tags else [],
+                "labels_cursor": self.state.get("labels_cursor")}
 
     def _thread(self, job):
         result = self._work(job)
@@ -278,6 +283,19 @@ class Sync:
                         "GET", "/rest/v1/notes?select=id,updated,deleted,data,changed_at&id=in.("
                         + urllib.request.quote(ids) + ")", token=token, timeout=timeout) or []
                     result["rows"] += more
+            # 3. task labels: send hand picks, get the phone's labels
+            if job["labels"]:
+                now = now_ms()
+                _request("POST", "/rest/v1/task_labels?on_conflict=user_id,key",
+                         [{"user_id": job["user_id"], "key": k, "label": v,
+                           "fixed": True, "updated": now} for k, v in job["labels"]],
+                         token=token, timeout=timeout,
+                         headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
+                result["labels_pushed"] = job["labels"]
+            lq = "/rest/v1/task_labels?select=key,label,fixed,changed_at&order=changed_at.asc"
+            if job["labels_cursor"]:
+                lq += "&changed_at=gt." + urllib.request.quote(job["labels_cursor"])
+            result["label_rows"] = _request("GET", lq, token=token, timeout=timeout) or []
         except SyncError as e:
             result["error"] = str(e)
         except Exception as e:  # never let the thread die silently
@@ -365,6 +383,16 @@ class Sync:
             changed = True
 
         self.state["cursor"] = cursor
+
+        if self.tags:
+            if result.get("labels_pushed"):
+                self.tags.mark_pushed(result["labels_pushed"])
+            rows = result.get("label_rows") or []
+            for r in rows:
+                at = r.get("changed_at")
+                if at and (not self.state.get("labels_cursor") or at > self.state["labels_cursor"]):
+                    self.state["labels_cursor"] = at
+            self.tags.apply_remote(rows)
         self._save()
         if changed:
             self.store.changed(from_sync=True)

@@ -119,8 +119,9 @@ object Sync {
                 .putString("email", email)
                 .putString("user_id", r.getJSONObject("user").getString("id"))
                 .putString("refresh", r.getString("refresh_token"))
-                .remove("cursor").putString("synced", "{}").putString("deletes", "{}")
+                .remove("cursor").remove("labels_cursor").putString("synced", "{}").putString("deletes", "{}")
                 .apply()
+            TaskAI.resetPushed()
             _email.value = email
             _status.value = "Signed in"
             kick()
@@ -159,6 +160,9 @@ object Sync {
 
         var rows = JSONArray()
         val accepted = mutableSetOf<String>()
+        val labelCursor = prefs.getString("labels_cursor", null)
+        var pushedLabels: List<TaskAI.Shared> = emptyList()
+        var labelRows = JSONArray()
         var newRefresh: String? = null
         try {
             withContext(Dispatchers.IO) {
@@ -191,6 +195,22 @@ object Sync {
                         for (i in 0 until more.length()) rows.put(more.get(i))
                     }
                 }
+                // task labels: send ours, take the ones picked by hand on the computer
+                val lp = TaskAI.pendingPush()
+                if (lp.isNotEmpty()) {
+                    val now = System.currentTimeMillis()
+                    val body = JSONArray()
+                    lp.forEach {
+                        body.put(JSONObject().put("user_id", userId).put("key", it.key).put("label", it.label)
+                            .put("fixed", it.fixed).put("updated", now))
+                    }
+                    request("POST", "/rest/v1/task_labels?on_conflict=user_id,key", body.toString(), tok,
+                        "resolution=merge-duplicates,return=minimal")
+                    pushedLabels = lp
+                }
+                var lq = "/rest/v1/task_labels?select=key,label,fixed,changed_at&fixed=eq.true&order=changed_at.asc"
+                if (labelCursor != null) lq += "&changed_at=gt." + URLEncoder.encode(labelCursor, "UTF-8")
+                labelRows = request("GET", lq, null, tok) as JSONArray
             }
         } catch (e: SyncError) {
             newRefresh?.let { prefs.edit().putString("refresh", it).apply() }
@@ -250,6 +270,18 @@ object Sync {
                 synced.put(p.id, p.fp)
             }
         }
+        // labels
+        TaskAI.markPushed(pushedLabels)
+        var newLabelCursor = labelCursor
+        val shared = (0 until labelRows.length()).map { i ->
+            val o = labelRows.getJSONObject(i)
+            val at = o.optString("changed_at", "")
+            if (at.isNotEmpty() && (newLabelCursor == null || at > newLabelCursor!!)) newLabelCursor = at
+            TaskAI.Shared(o.getString("key"), o.optString("label", ""), o.optBoolean("fixed", false))
+        }
+        TaskAI.applyRemote(shared)
+        if (newLabelCursor != null) prefs.edit().putString("labels_cursor", newLabelCursor).apply()
+
         prefs.edit().apply {
             putString("synced", synced.toString())
             putString("deletes", deletes.toString())

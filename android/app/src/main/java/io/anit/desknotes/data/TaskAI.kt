@@ -110,7 +110,56 @@ object TaskAI {
                 if (k in known || k in add) continue
                 add[k] = fixed[k] ?: classify(t)
             }
-            if (add.isNotEmpty()) _labels.value = known + add
+            if (add.isNotEmpty()) {
+                _labels.value = known + add
+                Sync.kick()   // the computer shows the same labels
+            }
+        }
+    }
+
+    // ------------------------------------------------ shared with the computer --
+    class Shared(val key: String, val label: String, val fixed: Boolean)
+
+    /** Labels the computer hasn't been sent yet. */
+    fun pendingPush(): List<Shared> {
+        if (!::prefs.isInitialized) return emptyList()
+        val pushed = JSONObject(prefs.getString("pushed", "{}")!!)
+        val fixed = corrections()
+        return _labels.value.map { (k, v) -> Shared(k, v, k in fixed) }
+            .filter { pushed.optString(it.key, "\u0000") != "${it.label}|${it.fixed}" }
+    }
+
+    fun markPushed(items: List<Shared>) {
+        val pushed = JSONObject(prefs.getString("pushed", "{}")!!)
+        items.forEach { pushed.put(it.key, "${it.label}|${it.fixed}") }
+        prefs.edit().putString("pushed", pushed.toString()).apply()
+    }
+
+    /** New account: send everything again. */
+    fun resetPushed() {
+        if (::prefs.isInitialized) prefs.edit().remove("pushed").apply()
+    }
+
+    /** Labels picked by hand on the computer: take them as your own picks. */
+    fun applyRemote(rows: List<Shared>) {
+        if (rows.isEmpty() || !::prefs.isInitialized) return
+        val c = JSONObject(prefs.getString("corrections", "{}")!!)
+        val pushed = JSONObject(prefs.getString("pushed", "{}")!!)
+        var changed = false
+        for (r in rows) {
+            if (!r.fixed) continue
+            if (c.optString(r.key, "\u0000") != r.label) { c.put(r.key, r.label); changed = true }
+            pushed.put(r.key, "${r.label}|true")
+        }
+        prefs.edit().putString("corrections", c.toString()).putString("pushed", pushed.toString()).apply()
+        if (!changed) return
+        scope.launch {
+            val fixed = corrections()
+            if (embedder != null && !broken) rows.filter { it.fixed && it.label.isNotEmpty() }.forEach {
+                runCatching { examples.add(it.label to embed(it.key)) }
+            }
+            _labels.value = _labels.value.filterKeys { it in fixed } + fixed
+            request(NotesStore.notes.value)
         }
     }
 
@@ -120,6 +169,7 @@ object TaskAI {
         val c = JSONObject(prefs.getString("corrections", "{}")!!).put(k, label)
         prefs.edit().putString("corrections", c.toString()).apply()
         _labels.value = _labels.value + (k to label)
+        Sync.kick()   // tell the computer
         scope.launch {
             if (label.isNotEmpty() && embedder != null && !broken) examples.add(label to embed(text))
             // other tasks may now fit better: label them all again

@@ -1219,6 +1219,8 @@ class DeskNotesApp(Gtk.Application):
         self.store.on_change = self._store_changed
         self.sync = Sync(self.store, DATA_DIR)
         self.tags = Tags(DATA_DIR)
+        self.sync.tags = self.tags
+        self.tags.on_change = self._labels_changed
         self._sync_soon = None
         self.store.on_edit = self._edited
         self.store.on_delete = self.sync.note_deleted
@@ -1261,12 +1263,16 @@ class DeskNotesApp(Gtk.Application):
         self.show_manager()
 
     def set_task_label(self, text, label):
-        """You picked a label by hand: remember it and redraw."""
+        """You picked a label by hand: remember it, tell the phone, redraw."""
         self.tags.correct(text, label)
+        self._labels_changed()
+        self._edited()
+
+    def _labels_changed(self):
         for w in self.windows.values():
             w.textview.queue_draw()
         if self.manager is not None:
-            self.manager.refresh()
+            self.manager.schedule_refresh()
 
     def apply_theme(self):
         self._theme.load_from_data(THEME_CSS.format(**palette()).encode())
