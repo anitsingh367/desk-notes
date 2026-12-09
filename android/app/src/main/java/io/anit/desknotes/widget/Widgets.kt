@@ -76,7 +76,7 @@ class ToggleCheckAction : ActionCallback {
         NotesStore.init(context)
         val id = parameters[KEY_NOTE] ?: return
         val line = parameters[KEY_LINE] ?: return
-        NotesStore.toggleCheck(id, line)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { NotesStore.toggleCheck(id, line) }
     }
 }
 

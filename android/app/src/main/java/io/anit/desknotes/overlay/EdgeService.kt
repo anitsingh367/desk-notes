@@ -52,6 +52,12 @@ class EdgeService : LifecycleService(), SavedStateRegistryOwner {
         lifecycleScope.launch { NotesStore.notes.collect { refresh() } }
     }
 
+    override fun onStartCommand(intent: android.content.Intent?, flags: Int, startId: Int): Int {
+        super.onStartCommand(intent, flags, startId)
+        refresh()
+        return START_NOT_STICKY   // MainActivity and BootReceiver start it again when needed
+    }
+
     override fun onDestroy() {
         handle?.let { runCatching { wm.removeView(it) } }
         drawer?.let { runCatching { wm.removeView(it) } }
@@ -80,7 +86,11 @@ class EdgeService : LifecycleService(), SavedStateRegistryOwner {
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .build()
         val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
-        ServiceCompat.startForeground(this, 1, n, type)
+        try {
+            ServiceCompat.startForeground(this, 1, n, type)
+        } catch (e: Exception) {
+            stopSelf()
+        }
     }
 
     private fun overlayType() =

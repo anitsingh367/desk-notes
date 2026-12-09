@@ -12,6 +12,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.anit.desknotes.data.NotesStore
@@ -33,8 +34,10 @@ class MainActivity : ComponentActivity() {
                 if (id == null) {
                     ManagerScreen(onOpen = { openNote = it })
                 } else {
-                    BackHandler { openNote = null }
-                    EditorScreen(noteId = id, onBack = { openNote = null })
+                    key(id) {
+                        BackHandler { openNote = null }
+                        EditorScreen(noteId = id, onBack = { openNote = null })
+                    }
                 }
             }
         }

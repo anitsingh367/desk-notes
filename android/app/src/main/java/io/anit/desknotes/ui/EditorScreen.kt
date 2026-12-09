@@ -1,5 +1,6 @@
 package io.anit.desknotes.ui
 
+import android.app.Activity
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -87,9 +88,17 @@ fun EditorScreen(noteId: String, onBack: () -> Unit) {
     var palette by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
 
-    // Outside changes (a tick from the widget or the drawer) while not typing.
+    // Outside changes (a tick from the widget, drawer or a pinned note) are
+    // taken in whenever there is no unsaved typing.
+    var saved by remember(noteId) { mutableStateOf(note.text) }
     LaunchedEffect(note.text) {
-        if (!editing && note.text != value.text) value = TextFieldValue(note.text, TextRange(note.text.length))
+        if (note.text != saved && value.text == saved) {
+            value = value.copy(
+                text = note.text,
+                selection = TextRange(value.selection.start.coerceAtMost(note.text.length))
+            )
+        }
+        saved = note.text
     }
     // Save a moment after typing stops, and always when leaving.
     LaunchedEffect(value.text) {
@@ -97,11 +106,13 @@ fun EditorScreen(noteId: String, onBack: () -> Unit) {
         if (value.text != NotesStore.get(noteId)?.text) NotesStore.setText(noteId, value.text)
     }
     val latest by rememberUpdatedState(value.text)
+    val activity = context as? Activity
     DisposableEffect(noteId) {
         onDispose {
             val n = NotesStore.get(noteId)
             if (n != null && n.text != latest) NotesStore.setText(noteId, latest)
-            if (n != null && latest.isBlank() && !n.pinned) NotesStore.delete(noteId)
+            val rotating = activity?.isChangingConfigurations == true
+            if (n != null && latest.isBlank() && !n.pinned && !rotating) NotesStore.delete(noteId)
         }
     }
     LaunchedEffect(editing) { if (editing) { delay(50); runCatching { focus.requestFocus() } } }
