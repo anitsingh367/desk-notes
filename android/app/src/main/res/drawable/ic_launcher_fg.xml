@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Yellow sticky note with a folded corner and a red pin, inside the 108dp
+     adaptive-icon canvas (safe zone is the middle 66dp). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#FFE45C"
+        android:pathData="M33,32 h40 a3,3 0 0 1 3,3 v29 l-12,12 h-31 a3,3 0 0 1 -3,-3 v-38 a3,3 0 0 1 3,-3 z" />
+    <path android:fillColor="#F5D94A"
+        android:pathData="M33,32 h40 a3,3 0 0 1 3,3 v5 h-46 v-5 a3,3 0 0 1 3,-3 z" />
+    <path android:fillColor="#F2C938"
+        android:pathData="M76,64 l-12,12 v-9 a3,3 0 0 1 3,-3 z" />
+    <path android:strokeColor="#C9A92A" android:strokeWidth="2.4" android:strokeLineCap="round"
+        android:pathData="M37,49 h30 M37,57 h26 M37,65 h18" />
+    <path android:fillColor="#D32F2F"
+        android:pathData="M54,30 m-5,0 a5,5 0 1 0 10,0 a5,5 0 1 0 -10,0" />
+</vector>

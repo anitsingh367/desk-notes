@@ -1,0 +1,59 @@
+name: Build Android app
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Build the app
+        id: build
+        working-directory: android
+        run: |
+          set -o pipefail
+          gradle assembleRelease --stacktrace --no-daemon 2>&1 | tee build.log
+
+      - name: Publish the app on the Releases page
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk DeskNotes.apk
+          gh release delete android-latest -y --cleanup-tag || true
+          gh release create android-latest DeskNotes.apk \
+            --title "Desk Notes for Android (build ${{ github.run_number }})" \
+            --notes "Open this page on your phone and tap DeskNotes.apk to install. Built from ${{ github.sha }}." \
+            --latest
+
+      - name: Save the build log
+        if: always()
+        run: |
+          mkdir -p /tmp/ci-logs
+          cp android/build.log /tmp/ci-logs/build.log || echo "no log" > /tmp/ci-logs/build.log
+          echo "run=${{ github.run_number }} sha=${{ github.sha }} result=${{ steps.build.outcome }}" > /tmp/ci-logs/status.txt
+          cd /tmp/ci-logs
+          git init -q -b ci-logs
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -q --allow-empty -m "build ${{ github.run_number }}"
+          git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -q -m "log ${{ github.run_number }}"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" ci-logs
