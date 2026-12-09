@@ -221,7 +221,7 @@ fun NoteCard(
                 if (l.kind != Markdown.Kind.PLAIN) Spacer(Modifier.width(4.dp))
                 Text(Markdown.styled(l, n.primary, n.disabled), fontFamily = Grotesk, fontSize = 14.sp, maxLines = 2,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (l.kind == Markdown.Kind.CHECK) io.anit.desknotes.ui.TaskLabel(l.plain, small = true)
+                if (io.anit.desknotes.data.TaskAI.isTask(l)) io.anit.desknotes.ui.TaskLabel(l.plain, small = true)
             }
         }
     }

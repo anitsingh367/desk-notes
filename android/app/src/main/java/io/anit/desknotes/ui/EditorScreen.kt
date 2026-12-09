@@ -213,7 +213,7 @@ fun NoteView(text: String, onToggle: (Int) -> Unit, onTapLine: (Int) -> Unit, mo
                     fontSize = size, lineHeight = (size.value * 1.4f).sp,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                if (l.kind == Markdown.Kind.CHECK && l.plain.isNotBlank()) {
+                if (io.anit.desknotes.data.TaskAI.isTask(l)) {
                     Box(Modifier.padding(top = 3.dp)) { TaskLabel(l.plain) }
                 }
             }

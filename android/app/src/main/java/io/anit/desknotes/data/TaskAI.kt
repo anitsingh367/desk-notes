@@ -66,6 +66,10 @@ object TaskAI {
     /** task text (normalised) -> label ("" = none) */
     val labels: StateFlow<Map<String, String>> = _labels
 
+    /** Tick boxes, and top-level list points, count as tasks. */
+    fun isTask(l: Markdown.Line) = l.plain.isNotBlank() && l.heading == 0 &&
+        (l.kind == Markdown.Kind.CHECK || (l.kind == Markdown.Kind.BULLET && l.level == 0))
+
     fun key(text: String) = text.trim().lowercase().replace(Regex("\\s+"), " ")
 
     fun init(context: Context) {
@@ -95,7 +99,7 @@ object TaskAI {
     /** Labels any tasks in these notes that don't have one yet. */
     fun request(notes: List<Note>) {
         if (!::prefs.isInitialized) return
-        val tasks = notes.flatMap { n -> Markdown.lines(n.text).filter { it.kind == Markdown.Kind.CHECK && it.plain.isNotBlank() } }
+        val tasks = notes.flatMap { n -> Markdown.lines(n.text).filter { isTask(it) } }
             .map { it.plain }
         scope.launch {
             val known = _labels.value
