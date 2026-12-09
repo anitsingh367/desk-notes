@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Red push pin seen from above. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="16dp" android:height="16dp"
+    android:viewportWidth="16" android:viewportHeight="16">
+    <path android:fillColor="#D9483B" android:pathData="M8,2 a6,6 0 1 0 0.01,0 z" />
+    <path android:fillColor="#F4A39A" android:pathData="M6,4 a2,2 0 1 0 0.01,0 z" />
+</vector>
