@@ -21,6 +21,9 @@ object NotesStore {
     val notes: StateFlow<List<Note>> = _notes
     private var ui = JSONObject().put("collapsed", JSONArray())
     private var loaded = false
+    private val _collapsed = MutableStateFlow<Set<String>>(emptySet())
+    /** Sections folded shut in the Notes Manager. */
+    val collapsed: StateFlow<Set<String>> = _collapsed
 
     /** Called after every change (widgets refresh themselves here). */
     var onChanged: ((Context) -> Unit)? = null
@@ -42,6 +45,7 @@ object NotesStore {
             }
         }
         _notes.value = list
+        _collapsed.value = readCollapsed()
         loaded = true
     }
 
@@ -71,20 +75,15 @@ object NotesStore {
         changed()
     }
 
-    fun isCollapsed(section: String): Boolean {
-        val arr = ui.optJSONArray("collapsed") ?: return false
-        for (i in 0 until arr.length()) if (arr.optString(i) == section) return true
-        return false
+    private fun readCollapsed(): Set<String> {
+        val arr = ui.optJSONArray("collapsed") ?: return emptySet()
+        return (0 until arr.length()).map { arr.optString(it) }.toSet()
     }
 
     fun setCollapsed(section: String, collapsed: Boolean) {
-        val now = mutableListOf<String>()
-        val arr = ui.optJSONArray("collapsed") ?: JSONArray()
-        for (i in 0 until arr.length()) arr.optString(i).let { if (it != section) now.add(it) }
-        if (collapsed) now.add(section)
-        ui.put("collapsed", JSONArray(now))
-        // re-emit so screens redraw
-        _notes.value = _notes.value.toList()
+        val now = if (collapsed) _collapsed.value + section else _collapsed.value - section
+        ui.put("collapsed", JSONArray(now.toList()))
+        _collapsed.value = now
         save()
     }
 

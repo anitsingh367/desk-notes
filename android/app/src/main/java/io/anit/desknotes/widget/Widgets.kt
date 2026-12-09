@@ -54,13 +54,17 @@ import io.anit.desknotes.ui.noteColor
 
 /** Which note each widget shows, and where the note sits inside it. */
 object WidgetPrefs {
+    /** Bumped whenever a widget's settings change, so it redraws. */
+    val version = kotlinx.coroutines.flow.MutableStateFlow(0)
     private fun p(ctx: Context) = ctx.getSharedPreferences("widgets", 0)
     fun noteId(ctx: Context, widget: Int): String? = p(ctx).getString("note_$widget", null)
     /** 0..2 left/centre/right and 0..2 top/middle/bottom */
     fun spot(ctx: Context, widget: Int): Pair<Int, Int> =
         p(ctx).getInt("x_$widget", 1) to p(ctx).getInt("y_$widget", 1)
-    fun save(ctx: Context, widget: Int, noteId: String, x: Int, y: Int) =
-        p(ctx).edit().putString("note_$widget", noteId).putInt("x_$widget", x).putInt("y_$widget", y).apply()
+    fun save(ctx: Context, widget: Int, noteId: String, x: Int, y: Int) {
+        p(ctx).edit().putString("note_$widget", noteId).putInt("x_$widget", x).putInt("y_$widget", y).commit()
+        version.value = version.value + 1
+    }
 }
 
 val KEY_NOTE = ActionParameters.Key<String>("note")
@@ -91,6 +95,8 @@ abstract class NoteWidget : GlanceAppWidget() {
         val widget = GlanceAppWidgetManager(context).getAppWidgetId(id)
         provideContent {
             val notes by NotesStore.notes.collectAsState()
+            val settings by WidgetPrefs.version.collectAsState()
+            @Suppress("UNUSED_VARIABLE") val redrawOn = settings
             val noteId = WidgetPrefs.noteId(context, widget)
             val note = notes.firstOrNull { it.id == noteId }
             Draw(context, widget, note)

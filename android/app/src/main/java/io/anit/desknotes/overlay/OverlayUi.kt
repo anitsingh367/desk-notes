@@ -6,7 +6,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -42,7 +41,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.input.pointer.pointerInteropFilter
+import android.view.MotionEvent
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
@@ -176,33 +179,60 @@ fun NoteCard(note: Note, maxLines: Int, onOpen: () -> Unit, trailing: @Composabl
     }
 }
 
+/** Drag using the finger's position on the whole screen (the window itself
+ *  moves under the finger, so its own coordinates can't be used). A touch
+ *  that doesn't move counts as a tap. */
+@OptIn(ExperimentalComposeUiApi::class)
+private fun Modifier.screenDrag(
+    onStart: () -> Unit, onMove: (Float, Float) -> Unit, onEnd: () -> Unit, onTap: () -> Unit = {},
+): Modifier = composed {
+    val st = remember { FloatArray(2) }
+    var moved by remember { mutableStateOf(false) }
+    pointerInteropFilter { e ->
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { st[0] = e.rawX; st[1] = e.rawY; moved = false; onStart() }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = e.rawX - st[0]; val dy = e.rawY - st[1]
+                if (!moved && dx * dx + dy * dy > 144f) moved = true
+                if (moved) onMove(dx, dy)
+            }
+            MotionEvent.ACTION_UP -> if (moved) onEnd() else onTap()
+            MotionEvent.ACTION_CANCEL -> if (moved) onEnd()
+        }
+        true
+    }
+}
+
 /** A note floating over other apps; drag the top strip to move it. */
 @Composable
-fun PinnedNote(noteId: String, onDrag: (Float, Float) -> Unit, onDragEnd: () -> Unit, onOpen: () -> Unit, onUnpin: () -> Unit) {
+fun PinnedNote(
+    noteId: String, onDragStart: () -> Unit, onDrag: (Float, Float) -> Unit, onDragEnd: () -> Unit,
+    onOpen: () -> Unit, onUnpin: () -> Unit,
+) {
     val notes by NotesStore.notes.collectAsState()
     val note = notes.firstOrNull { it.id == noteId } ?: return
     val c = noteColor(note.color)
     var small by remember { mutableStateOf(false) }
-    val drag = Modifier.pointerInput(Unit) {
-        detectDragGestures(onDragEnd = onDragEnd) { change, amount -> change.consume(); onDrag(amount.x, amount.y) }
-    }
 
     if (small) {
         Box(
             Modifier.padding(6.dp).size(46.dp).shadow(6.dp, CircleShape).clip(CircleShape).background(c.paper)
-                .then(drag).clickable { small = false },
+                .screenDrag(onDragStart, onDrag, onDragEnd, onTap = { small = false }),
             contentAlignment = Alignment.Center
         ) { Text(note.title.take(1).uppercase(), color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
         return
     }
     Column(Modifier.padding(10.dp).width(220.dp).rotate(-1.5f)) {
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)).background(c.strip)
-                .then(drag).padding(start = 12.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)).background(c.strip),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.width(36.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(c.ink.copy(alpha = 0.25f)))
-            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier.weight(1f).height(36.dp).screenDrag(onDragStart, onDrag, onDragEnd).padding(start = 12.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Box(Modifier.width(36.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(c.ink.copy(alpha = 0.25f)))
+            }
             IconButton(onClick = { small = true }, modifier = Modifier.size(36.dp)) {
                 Icon(Icons.Outlined.Remove, contentDescription = "Shrink to a small dot", tint = c.ink, modifier = Modifier.size(18.dp))
             }

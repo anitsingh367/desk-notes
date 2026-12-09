@@ -82,8 +82,8 @@ fun EditorScreen(noteId: String, onBack: () -> Unit) {
         return
     }
     val colors = noteColor(note.color)
-    var editing by remember { mutableStateOf(note.text.isBlank()) }
-    var value by remember { mutableStateOf(TextFieldValue(note.text, TextRange(note.text.length))) }
+    var editing by remember(noteId) { mutableStateOf(note.text.isBlank()) }
+    var value by remember(noteId) { mutableStateOf(TextFieldValue(note.text, TextRange(note.text.length))) }
     var palette by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
 

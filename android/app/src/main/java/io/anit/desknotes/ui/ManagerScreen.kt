@@ -69,6 +69,7 @@ private val SECTIONS = listOf(
 fun ManagerScreen(onOpen: (String) -> Unit) {
     val context = LocalContext.current
     val notes by NotesStore.notes.collectAsState()
+    val collapsed by NotesStore.collapsed.collectAsState()
     var query by remember { mutableStateOf("") }
     var newMenu by remember { mutableStateOf(false) }
     var toDelete by remember { mutableStateOf<Note?>(null) }
@@ -115,7 +116,7 @@ fun ManagerScreen(onOpen: (String) -> Unit) {
             for ((key, name, icon) in SECTIONS) {
                 val list = notes.filter { it.section == key && (q.isEmpty() || it.text.lowercase().contains(q)) }
                 if (q.isNotEmpty() && list.isEmpty()) continue
-                val open = q.isNotEmpty() || !NotesStore.isCollapsed(key)
+                val open = q.isNotEmpty() || key !in collapsed
                 item(key = "sec-$key") {
                     SectionRow(name, icon, list.size, open,
                         onToggle = { if (q.isEmpty()) NotesStore.setCollapsed(key, open) },

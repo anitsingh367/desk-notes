@@ -195,12 +195,14 @@ class EdgeService : LifecycleService(), SavedStateRegistryOwner {
             y = if (note.pinY >= 0) note.pinY else dp(160) + pins.size * dp(24)
         }
         lateinit var view: ComposeView
+        val start = IntArray(2)
         view = compose {
             PinnedNote(
                 noteId = id,
+                onDragStart = { start[0] = lp.x; start[1] = lp.y },
                 onDrag = { dx, dy ->
-                    lp.x = (lp.x + dx.toInt()).coerceAtLeast(0)
-                    lp.y = (lp.y + dy.toInt()).coerceAtLeast(0)
+                    lp.x = (start[0] + dx.toInt()).coerceAtLeast(0)
+                    lp.y = (start[1] + dy.toInt()).coerceAtLeast(0)
                     runCatching { wm.updateViewLayout(view, lp) }
                 },
                 onDragEnd = { NotesStore.update(id) { it.copy(pinX = lp.x, pinY = lp.y) } },
