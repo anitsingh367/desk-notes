@@ -10,7 +10,7 @@ android {
 
     defaultConfig {
         applicationId = "io.anit.desknotes"
-        minSdk = 26
+        minSdk = 28
         targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "0.1." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
@@ -68,5 +68,5 @@ dependencies {
     implementation("androidx.glance:glance-appwidget:1.1.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     // On-device text model runner (task labels); no data leaves the phone.
-    implementation("com.google.mediapipe:tasks-text:latest.release")
+    implementation("com.google.mediapipe:tasks-text:1.3.0")
 }

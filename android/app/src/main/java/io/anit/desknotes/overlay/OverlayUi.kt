@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -164,11 +165,15 @@ fun DrawerPanel(
                 }
                 LazyColumn(Modifier.weight(1f).padding(end = 10.dp)) {
                     items(notes.filter { it.section == tab }, key = { it.id }) { note ->
-                        HorizontalDivider(color = n.border)
+                        // each note is its own tile, so it's clear where one ends
                         NoteCard(note, maxLines = 5, onOpen = { onOpenNote(note.id) }, trailing = {
                             NIconButton(NIcons.Pin, if (note.pinned) "Unpin from screen" else "Pin on screen",
                                 { onPin(note) }, tint = if (note.pinned) n.display else n.disabled, size = 18.dp)
-                        })
+                        },
+                            modifier = Modifier.padding(bottom = 10.dp).clip(RoundedCornerShape(16.dp))
+                                .background(n.surface).border(1.dp, n.border, RoundedCornerShape(16.dp)),
+                            inner = PaddingValues(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 12.dp),
+                        )
                     }
                 }
                 Text("SWIPE RIGHT TO CLOSE", style = label(n.disabled),
@@ -180,12 +185,15 @@ fun DrawerPanel(
 
 /** A note: title, then lines with tickable square boxes. */
 @Composable
-fun NoteCard(note: Note, maxLines: Int, onOpen: () -> Unit, trailing: @Composable () -> Unit = {}, modifier: Modifier = Modifier) {
+fun NoteCard(
+    note: Note, maxLines: Int, onOpen: () -> Unit, trailing: @Composable () -> Unit = {}, modifier: Modifier = Modifier,
+    inner: PaddingValues = PaddingValues(vertical = 8.dp),
+) {
     val n = LocalN.current
     val lines = Markdown.lines(note.text)
     val firstReal = lines.indexOfFirst { it.plain.isNotBlank() }
     val (done, total) = taskCount(note.text)
-    Column(modifier.fillMaxWidth().clickable(onClick = onOpen).padding(vertical = 8.dp)) {
+    Column(modifier.fillMaxWidth().clickable(onClick = onOpen).padding(inner)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(note.title, fontFamily = Grotesk, fontWeight = FontWeight.Medium, fontSize = 16.sp, color = n.display,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
