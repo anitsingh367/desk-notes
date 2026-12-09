@@ -24,36 +24,36 @@ import org.json.JSONObject
  * Nothing is sent anywhere.
  */
 object TaskAI {
-    /** label -> example tasks */
+    /** label -> example tasks (what the label is about). */
     val CATEGORIES: Map<String, List<String>> = linkedMapOf(
-        "CALL" to listOf("call mom", "phone the bank", "ring the plumber", "call back about the order",
-            "give him a call", "video call with the team"),
-        "MESSAGE" to listOf("reply to the email", "text her the address", "send the invoice by mail",
-            "message the group", "whatsapp the photos", "write to the landlord"),
-        "BUY" to listOf("buy milk", "get groceries", "order hangers online", "pick up bread",
-            "shopping list", "purchase a new charger"),
-        "PAY" to listOf("pay the rent", "pay electricity bill", "transfer money", "renew the subscription",
-            "file taxes", "pay the invoice"),
-        "MEET" to listOf("meeting with the manager", "lunch with friends", "doctor appointment",
-            "interview at 3 pm", "visit the shop", "catch up with the team"),
-        "FIX" to listOf("fix the bug", "close the ticket", "repair the tap", "debug the login",
-            "update the website", "deploy the app"),
-        "READ" to listOf("read the article", "watch the course video", "study for the exam",
-            "learn about AI", "review the document", "go through the notes"),
+        "CAREER" to listOf("apply for jobs", "update my resume", "prepare for the interview", "reply to the recruiter",
+            "improve my linkedin profile", "follow up on the job application", "salary negotiation"),
+        "BUSINESS" to listOf("SEO for the boutique", "get more clients for the store", "update the shopify website",
+            "check customer orders", "reply to customer reviews", "marketing plan for the shop", "new stock photos"),
+        "CONTENT" to listOf("make instagram reels", "edit the youtube video", "post on instagram", "write the video script",
+            "record a new video", "design the thumbnail", "plan next week's posts"),
+        "STUDY" to listOf("read a book", "college admission", "apply for the course", "learn machine learning",
+            "watch the lecture", "study for the exam", "ask about the next intake"),
+        "MONEY" to listOf("pay the electricity bill", "insurance claim", "bank transfer", "file taxes",
+            "refund is stuck", "pay the rent", "check the credit card statement"),
+        "PEOPLE" to listOf("call mom", "email the client", "talk to the representative", "message my friend",
+            "meet the consultant", "reply to his messages", "catch up with the team"),
+        "HOME" to listOf("buy groceries", "clean the room", "fix the tap", "pick up the laundry",
+            "cook dinner", "book train tickets", "get the bike serviced"),
     )
 
-    /** Obvious first words, checked before the model. */
-    private val KEYWORDS = mapOf(
-        "CALL" to listOf("call", "ring", "phone"),
-        "MESSAGE" to listOf("email", "mail", "reply", "text", "message", "whatsapp", "dm", "send"),
-        "BUY" to listOf("buy", "order", "get", "pick up", "purchase", "shop"),
-        "PAY" to listOf("pay", "transfer", "renew", "recharge"),
-        "MEET" to listOf("meet", "meeting", "visit", "lunch", "dinner", "appointment", "interview"),
-        "FIX" to listOf("fix", "debug", "repair", "close the ticket", "deploy"),
-        "READ" to listOf("read", "watch", "study", "learn", "review"),
+    /** Clear words, checked before the model (first match wins: topic before action). */
+    private val KEYWORDS = linkedMapOf(
+        "CONTENT" to listOf("reel", "reels", "video", "videos", "youtube", "instagram", "insta", "thumbnail", "script", "post"),
+        "BUSINESS" to listOf("seo", "shopify", "boutique", "client", "clients", "customer", "customers", "store", "shop"),
+        "CAREER" to listOf("job", "jobs", "resume", "cv", "interview", "recruiter", "linkedin", "naukri"),
+        "STUDY" to listOf("read", "study", "learn", "course", "college", "exam", "lecture", "book"),
+        "MONEY" to listOf("pay", "bill", "bills", "insurance", "bank", "refund", "tax", "taxes", "rent", "emi", "transfer"),
+        "PEOPLE" to listOf("call", "email", "mail", "message", "text", "whatsapp", "talk", "meet", "meeting", "reply", "ring"),
+        "HOME" to listOf("buy", "groceries", "grocery", "clean", "laundry", "cook", "repair"),
     )
 
-    private const val MIN_SCORE = 0.30f   // below this, no label
+    private const val MIN_SCORE = 0.35f   // below this, no label
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
@@ -132,15 +132,16 @@ object TaskAI {
     private fun corrections(): Map<String, String> {
         val o = JSONObject(prefs.getString("corrections", "{}")!!)
         return o.keys().asSequence().associateWith { o.getString(it) }
+            .filterValues { it.isEmpty() || it in CATEGORIES }   // labels from an older version are dropped
     }
 
     private fun embed(text: String): Embedding =
         embedder!!.embed(text).embeddingResult().embeddings().first()
 
     private fun classify(text: String): String {
-        val words = " " + key(text).replace(Regex("[^a-z0-9 ]"), " ") + " "
+        val words = key(text).replace(Regex("[^a-z0-9 ]"), " ").split(" ").filter { it.isNotEmpty() }.toSet()
         for ((label, keys) in KEYWORDS) {
-            if (keys.any { words.startsWith(" $it ") }) return label
+            if (keys.any { it in words }) return label
         }
         if (embedder == null || broken) return ""
         return try {

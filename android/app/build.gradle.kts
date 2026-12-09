@@ -14,6 +14,9 @@ android {
         targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "0.1." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+        // Only modern phone chips (all recent phones, the Nothing Phone 3 too).
+        // Keeps the app small: the AI library is big for each chip type.
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     signingConfigs {
@@ -47,6 +50,10 @@ android {
     buildFeatures {
         compose = true
     }
+    packaging {
+        // MediaPipe's chat-AI part; only its small text model is used here.
+        jniLibs.excludes += "**/libmediapipe_tasks_textgenai_jni.so"
+    }
     androidResources {
         noCompress.add("tflite")   // the AI model is read straight from the app file
     }
@@ -64,7 +71,6 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.glance:glance-appwidget:1.1.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     // On-device text model runner (task labels); no data leaves the phone.
