@@ -149,8 +149,9 @@ object Markdown {
         val m = ITEM.find(line) ?: return false
         val mark = m.groupValues[2]
         if (mark.startsWith("- [")) return mark[3] == 'x' || mark[3] == 'X'
-        val c = m.groupValues[3].trim()
-        return c.length > 4 && c.startsWith("~~") && c.endsWith("~~")
+        // the whole text struck through (bold or italic around it is fine)
+        val c = m.groupValues[3].replace("**", "").trim().trim('*', '_').trim()
+        return c.length > 4 && c.startsWith("~~") && c.endsWith("~~") && !c.substring(2, c.length - 2).contains("~~")
     }
 
     private fun itemKey(line: String): String {

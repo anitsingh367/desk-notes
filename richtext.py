@@ -1147,8 +1147,9 @@ def item_done(line):
         return False
     if m.group(2).startswith("- ["):
         return m.group(2)[3] in "xX"
-    c = m.group(3).strip()
-    return len(c) > 4 and c.startswith("~~") and c.endswith("~~")
+    # the whole text struck through (bold or italic around it is fine)
+    c = m.group(3).replace("**", "").strip().strip("*_").strip()
+    return len(c) > 4 and c.startswith("~~") and c.endswith("~~") and "~~" not in c[2:-2]
 
 
 def _item_key(line):
