@@ -140,7 +140,7 @@ object Markdown {
     // ---------------------------------------------- done items move up --
     // When a point is ticked (or its whole text struck through) it moves up to
     // join the finished points at the top of its list, right after the last
-    // one already finished. Unticking moves it back to just below them.
+    // one already finished. Unticking moves it to the end of the list.
     // Sub-points travel with their point. Same rules as the desktop app.
 
     private val ITEM = Regex("""^( *)(- \[[ xX]\] |[-*] |\d+\. )(.*)$""")
@@ -184,7 +184,11 @@ object Markdown {
                         old[k] = d
                         val rest = groups.toMutableList().also { it.removeAt(idx) }
                         var j = 0
-                        while (j < rest.size && itemDone(rest[j][0])) j++
+                        if (d) {   // finished: right after the other finished ones
+                            while (j < rest.size && itemDone(rest[j][0])) j++
+                        } else {   // not finished any more: to the end of the list
+                            j = rest.size
+                        }
                         rest.add(j, g)
                         if (rest != groups) {
                             val flat = rest.flatten()

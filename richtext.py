@@ -1135,8 +1135,8 @@ class RichEditor:
 # ------------------------------------------------- done items move up --
 # When a point is ticked (or its whole text struck through) it moves up to
 # join the finished points at the top of its list: right after the last one
-# already finished (or first, if none is). Unticking moves it back down to
-# just below them. Sub-points travel with their point.
+# already finished (or first, if none is). Unticking moves it to the end of
+# the list. Sub-points travel with their point.
 
 _RE_ITEM = re.compile(r"^( *)(- \[[ xX]\] |[-*] |\d+\. )(.*)$")
 
@@ -1198,9 +1198,12 @@ def settle_done(before, after):
                 if k in old and old[k] != d:
                     old[k] = d
                     rest = groups[:idx] + groups[idx + 1:]
-                    j = 0
-                    while j < len(rest) and item_done(rest[j][0]):
-                        j += 1
+                    if d:       # finished: right after the other finished ones
+                        j = 0
+                        while j < len(rest) and item_done(rest[j][0]):
+                            j += 1
+                    else:       # not finished any more: to the end of the list
+                        j = len(rest)
                     rest.insert(j, g)
                     if rest != groups:
                         lines[start:end] = [l for grp in rest for l in grp]
