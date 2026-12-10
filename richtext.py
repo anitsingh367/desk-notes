@@ -592,7 +592,32 @@ class RichEditor:
         return False
 
     # ------------------------------------------------------ actions --
+    def _norm_now(self):
+        if self._norm_id is not None:
+            GLib.source_remove(self._norm_id)
+            self._run_normalize()
+
+    def _settle(self, before):
+        """A point was just finished (or un-finished): move it up / down."""
+        self._norm_now()
+        after = self.to_markdown()
+        new = settle_done(before, after)
+        if new == after:
+            return
+        pos = self._cursor().get_offset()
+        self.load(new)
+        with _Busy(self):
+            self.buf.place_cursor(self._it(min(pos, self.buf.get_char_count())))
+        self._schedule_commit()
+
     def toggle_inline(self, name):
+        self._norm_now()
+        before = self.to_markdown() if name == "strike" else None
+        self._toggle_inline(name)
+        if before is not None and self.buf.get_has_selection():
+            self._settle(before)
+
+    def _toggle_inline(self, name):
         b = self.buf
         sel = b.get_selection_bounds()
         if sel:
@@ -719,7 +744,10 @@ class RichEditor:
         info = self.line_info(n)
         if info["kind"] != "check":
             return
+        self._norm_now()
+        before = self.to_markdown()
         self._set_prefix(n, "check", info["level"], not info["checked"])
+        self._settle(before)
         self._schedule_commit()
 
     def _place_at_content(self, n):
@@ -1102,3 +1130,83 @@ class RichEditor:
     def plain_text(self, whatsapp=True):
         self.flush()
         return md_to_plain(self.to_markdown(), whatsapp=whatsapp)
+
+
+# ------------------------------------------------- done items move up --
+# When a point is ticked (or its whole text struck through) it moves up to
+# join the finished points at the top of its list: right after the last one
+# already finished (or first, if none is). Unticking moves it back down to
+# just below them. Sub-points travel with their point.
+
+_RE_ITEM = re.compile(r"^( *)(- \[[ xX]\] |[-*] |\d+\. )(.*)$")
+
+
+def item_done(line):
+    m = _RE_ITEM.match(line)
+    if not m:
+        return False
+    if m.group(2).startswith("- ["):
+        return m.group(2)[3] in "xX"
+    c = m.group(3).strip()
+    return len(c) > 4 and c.startswith("~~") and c.endswith("~~")
+
+
+def _item_key(line):
+    m = _RE_ITEM.match(line)
+    c = m.group(3).strip() if m else line.strip()
+    c = re.sub(r"[~*\\]", "", c)
+    return re.sub(r"\s+", " ", c).strip().lower()
+
+
+def _is_top_item(line):
+    m = _RE_ITEM.match(line)
+    return bool(m) and m.group(1) == ""
+
+
+def _blocks(lines):
+    """Runs of top-level points: [(start, end, [(unit start, unit end)...])]."""
+    out, i, n = [], 0, len(lines)
+    while i < n:
+        if not _is_top_item(lines[i]):
+            i += 1
+            continue
+        start, units = i, []
+        while i < n and _is_top_item(lines[i]):
+            s = i
+            i += 1
+            while i < n and lines[i].strip() and lines[i].startswith("  "):
+                i += 1          # its sub-points
+            units.append((s, i))
+        out.append((start, i, units))
+    return out
+
+
+def settle_done(before, after):
+    """`after` with points whose done-state changed (vs `before`) moved."""
+    old = {}
+    for line in before.split("\n"):
+        if _is_top_item(line):
+            old.setdefault(_item_key(line), item_done(line))
+    lines = after.split("\n")
+    for _ in range(100):
+        moved = False
+        for start, end, units in _blocks(lines):
+            groups = [lines[s:e] for s, e in units]
+            for idx, g in enumerate(groups):
+                k, d = _item_key(g[0]), item_done(g[0])
+                if k in old and old[k] != d:
+                    old[k] = d
+                    rest = groups[:idx] + groups[idx + 1:]
+                    j = 0
+                    while j < len(rest) and item_done(rest[j][0]):
+                        j += 1
+                    rest.insert(j, g)
+                    if rest != groups:
+                        lines[start:end] = [l for grp in rest for l in grp]
+                        moved = True
+                    break
+            if moved:
+                break
+        if not moved:
+            break
+    return "\n".join(lines)

@@ -136,4 +136,68 @@ object Markdown {
             else -> body
         }
     }
+
+    // ---------------------------------------------- done items move up --
+    // When a point is ticked (or its whole text struck through) it moves up to
+    // join the finished points at the top of its list, right after the last
+    // one already finished. Unticking moves it back to just below them.
+    // Sub-points travel with their point. Same rules as the desktop app.
+
+    private val ITEM = Regex("""^( *)(- \[[ xX]\] |[-*] |\d+\. )(.*)$""")
+
+    fun itemDone(line: String): Boolean {
+        val m = ITEM.find(line) ?: return false
+        val mark = m.groupValues[2]
+        if (mark.startsWith("- [")) return mark[3] == 'x' || mark[3] == 'X'
+        val c = m.groupValues[3].trim()
+        return c.length > 4 && c.startsWith("~~") && c.endsWith("~~")
+    }
+
+    private fun itemKey(line: String): String {
+        val c = ITEM.find(line)?.groupValues?.get(3)?.trim() ?: line.trim()
+        return c.replace(Regex("""[~*\\]"""), "").replace(Regex("""\s+"""), " ").trim().lowercase()
+    }
+
+    private fun isTop(line: String): Boolean = ITEM.find(line)?.groupValues?.get(1) == ""
+
+    fun settleDone(before: String, after: String): String {
+        val old = mutableMapOf<String, Boolean>()
+        before.split("\n").forEach { if (isTop(it)) old.getOrPut(itemKey(it)) { itemDone(it) } }
+        val lines = after.split("\n").toMutableList()
+        repeat(100) {
+            var moved = false
+            var i = 0
+            loop@ while (i < lines.size) {
+                if (!isTop(lines[i])) { i++; continue }
+                val start = i
+                val groups = mutableListOf<List<String>>()
+                while (i < lines.size && isTop(lines[i])) {
+                    val s = i
+                    i++
+                    while (i < lines.size && lines[i].isNotBlank() && lines[i].startsWith("  ")) i++
+                    groups.add(lines.subList(s, i).toList())
+                }
+                for ((idx, g) in groups.withIndex()) {
+                    val k = itemKey(g[0]); val d = itemDone(g[0])
+                    if (old[k] != null && old[k] != d) {
+                        old[k] = d
+                        val rest = groups.toMutableList().also { it.removeAt(idx) }
+                        var j = 0
+                        while (j < rest.size && itemDone(rest[j][0])) j++
+                        rest.add(j, g)
+                        if (rest != groups) {
+                            val flat = rest.flatten()
+                            for (n in 0 until (i - start)) lines.removeAt(start)
+                            lines.addAll(start, flat)
+                            moved = true
+                        }
+                        break
+                    }
+                }
+                if (moved) break@loop
+            }
+            if (!moved) return lines.joinToString("\n")
+        }
+        return lines.joinToString("\n")
+    }
 }

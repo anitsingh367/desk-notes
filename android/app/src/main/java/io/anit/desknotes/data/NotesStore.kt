@@ -74,7 +74,10 @@ object NotesStore {
 
     fun setText(id: String, text: String) = update(id) { it.copy(text = text) }
 
-    fun toggleCheck(id: String, line: Int) = update(id) { it.copy(text = Markdown.toggleCheck(it.text, line)) }
+    fun toggleCheck(id: String, line: Int) = update(id) {
+        // a finished point moves up to the other finished ones
+        it.copy(text = Markdown.settleDone(it.text, Markdown.toggleCheck(it.text, line)))
+    }
 
     fun delete(id: String) {
         val gone = get(id) ?: return

@@ -110,7 +110,17 @@ fun EditorScreen(noteId: String, onBack: () -> Unit, overlay: Boolean = false) {
             if (n0 != null && latest.isBlank() && !n0.pinned && !rotating) NotesStore.delete(noteId)
         }
     }
-    LaunchedEffect(editing) { if (editing) { delay(if (overlay) 300 else 50); runCatching { focus.requestFocus() } } }
+    var editStart by remember(noteId) { mutableStateOf(note.text) }
+    LaunchedEffect(editing) {
+        if (editing) {
+            editStart = value.text
+            delay(if (overlay) 300 else 50); runCatching { focus.requestFocus() }
+        } else {
+            // points finished by typing (~~text~~ or [x]) move up when you're done editing
+            val settled = Markdown.settleDone(editStart, value.text)
+            if (settled != value.text) value = TextFieldValue(settled, TextRange(settled.length))
+        }
+    }
 
     val time = remember(note.updated) { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(note.updated)) }
     val state = if (value.text == note.text) "[SAVED]" else "[SAVING…]"
@@ -150,7 +160,12 @@ fun EditorScreen(noteId: String, onBack: () -> Unit, overlay: Boolean = false) {
                 visualTransformation = MarkdownLook(n.primary),
                 modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).focusRequester(focus)
             )
-            FormatBar { action -> value = action(value) }
+            FormatBar { action ->
+                val next = action(value)
+                val settled = Markdown.settleDone(value.text, next.text)
+                value = if (settled == next.text) next
+                        else TextFieldValue(settled, TextRange(next.selection.start.coerceAtMost(settled.length)))
+            }
         } else {
             NoteView(value.text, onToggle = { line -> NotesStore.toggleCheck(noteId, line) },
                 onTapLine = { line ->
