@@ -96,6 +96,15 @@ def parse_inline_pasted(s):
 def parse_pasted_line(raw):
     """A pasted line (Markdown from Notion, ChatGPT, etc.) -> line info."""
     raw = raw.replace("\t", "  ").rstrip("\r")
+    # the app's own symbols (from a copy made by an older version, or elsewhere)
+    g = re.match(r"^( *)([◦▪☐☑]) +", raw)
+    if g:
+        sym = g.group(2)
+        if sym in "☐☑":
+            raw = g.group(1) + ("- [x] " if sym == "☑" else "- [ ] ") + raw[g.end():]
+        else:
+            lead = g.group(1) or ("  " if sym == "◦" else "    ")
+            raw = lead + "- " + raw[g.end():]
     m = re.match(r"^( *)(?:[-*+] \[( |x|X)\] +|[-*+•] +|(\d+)[.)] +|(#{1,6}) +)", raw)
     info = {"kind": None, "level": 0, "checked": False, "num": 1, "heading": 0}
     rest = raw
@@ -265,6 +274,9 @@ class RichEditor:
         tv = self.tv
         tv.connect("key-press-event", self._on_key)
         tv.connect("paste-clipboard", self._on_paste_signal)   # right-click > Paste
+        # copying keeps the note's format (points, indents, ticks, bold...)
+        tv.connect("copy-clipboard", lambda t: self._on_copy(t))
+        tv.connect("cut-clipboard", lambda t: self._on_copy(t, cut=True))
         tv.connect("button-press-event", self._on_click)
         tv.connect("motion-notify-event", self._on_motion)
         tv.add_events(Gdk.EventMask.POINTER_MOTION_MASK)
@@ -386,10 +398,18 @@ class RichEditor:
             b.place_cursor(b.get_end_iter())
 
     def to_markdown(self):
-        out = []
-        for n in range(self.buf.get_line_count()):
+        return "\n".join(self._line_md(n) for n in range(self.buf.get_line_count()))
+
+    def _line_md(self, n, start=None, end=None, prefix=True):
+        """Line n as Markdown; start/end (offsets) limit it to a part of the line."""
+        if True:
             info = self.line_info(n)
-            it, end = self._content_start(n), self._line_end(n)
+            it, stop = self._content_start(n), self._line_end(n)
+            if start is not None and start > it.get_offset():
+                it = self._it(start)
+            if end is not None and end < stop.get_offset():
+                stop = self._it(end)
+            end = stop
             runs, cur_tags, cur = [], None, []
             while it.compare(end) < 0:
                 tags = frozenset(t for t in INLINE if it.has_tag(self.t[t]))
@@ -406,9 +426,41 @@ class RichEditor:
                 pre = self.buf.get_text(self._line_start(n),
                                         self._content_start(n), True)
                 num = int(re.sub(r"\D", "", pre) or 1)
-            out.append(serialize_line(info["kind"], info["level"],
-                                      info["checked"], num, info["heading"], runs))
+            if not prefix:
+                return serialize_inline(runs)
+            return serialize_line(info["kind"], info["level"],
+                                  info["checked"], num, info["heading"], runs)
+
+    def selection_md(self):
+        """The selected text as Markdown (list marks, indents, bold...), or None."""
+        sel = self.buf.get_selection_bounds()
+        if not sel:
+            return None
+        a, b = sel[0].get_offset(), sel[1].get_offset()
+        first, last = sel[0].get_line(), sel[1].get_line()
+        if first == last:
+            # inside one line: just the words, unless the whole line is taken
+            whole = a <= self._content_start(first).get_offset() and \
+                b >= self._line_end(first).get_offset()
+            return self._line_md(first, a, b, prefix=whole)
+        out = []
+        for n in range(first, last + 1):
+            if n == last and b <= self._content_start(n).get_offset():
+                break                      # selection ends at the start of this line
+            out.append(self._line_md(n, a if n == first else None,
+                                     b if n == last else None))
         return "\n".join(out)
+
+    def _on_copy(self, tv, cut=False):
+        md = self.selection_md()
+        if md is None:
+            return
+        tv.stop_emission_by_name("cut-clipboard" if cut else "copy-clipboard")
+        Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(md, -1)
+        if cut:
+            self.flush()
+            self.buf.delete_selection(True, True)
+            self._schedule_commit(now=True)
 
     # ---------------------------------------------------- normalizing --
     def _queue_normalize(self, lines):
