@@ -15,7 +15,7 @@ put() { adb push "$1" /data/local/tmp/x >/dev/null; adb shell "cat /data/local/t
 {
 put trial/notes.json files/notes.json
 echo '<?xml version="1.0" encoding="utf-8" standalone="yes" ?><map><boolean name="enabled" value="true" /><boolean name="asked_notify" value="true" /></map>' > /tmp/edge.xml; put /tmp/edge.xml shared_prefs/edge.xml
-adb logcat -c; adb shell am start -n $P/.MainActivity; sleep 12; shot 1-start
+sleep 25; adb shell am force-stop com.google.android.apps.nexuslauncher; adb logcat -c; adb shell am start -n $P/.MainActivity; sleep 12; tap 'Wait'; tap 'Close app'; sleep 2; shot 1-start
 tap '\+ NEW NOTE'; sleep 1; tap 'PERSONAL NOTE'; sleep 3
 adb shell input text 'buy%shand%scream'; adb shell input keyevent ENTER; adb shell input text 'book%sthe%sdentist'; adb shell input keyevent ENTER; adb shell input text 'buy%sa%sraincoat'; adb shell input keyevent ENTER; adb shell input text 'taxi%sfor%sthe%sLisbon%sflight'; sleep 1; shot 2-typing
 adb shell input keyevent BACK; sleep 1; tap 'Back to all'; 
@@ -25,11 +25,11 @@ tap '\[AI'; sleep 2; shot 4-dialog; tap 'SORT '; sleep 8; shot 5-old-sorted; not
 echo "ai process: [$(adb shell pidof $P:ai)]"
 a=$(at 'Shopping'); b=$(at 'Money'); echo "drag $a -> $b"; set -- $a $b; adb shell input draganddrop $1 $2 $3 $(($4+60)) 1500; sleep 2; shot 6-dragged; notes "dragged"
 xy=$(at 'Money'); adb shell input swipe $xy $xy 900; sleep 1; shot 7-menu; adb shell input keyevent BACK; sleep 1
-tap 'Shopping'; sleep 2; shot 8-note; tap 'SHOPPING'; sleep 1; shot 9-label; adb shell input keyevent BACK; adb shell input keyevent BACK; sleep 2
+tap 'Shopping'; sleep 2; shot 8-note; tap 'Move to another'; sleep 1; shot 9-label; tap 'HOME'; sleep 2; notes "one point moved by hand"; adb shell input keyevent BACK; adb shell input keyevent BACK; sleep 2
 adb shell input keyevent HOME; sleep 2
 sz=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | head -1); W=${sz%x*}; H=${sz#*x}; D=$(adb shell wm density | grep -oE '[0-9]+' | head -1)
 adb shell input tap $((W-8)) $((H*35/100 + 55*D/160)); sleep 3; shot 10-drawer
 adb shell input tap 20 $((H/2)); sleep 1; adb shell am start -n $P/.MainActivity; sleep 2; tap 'UNDO'; sleep 3; shot 11-undone; notes "undone"
-echo "== log"; adb logcat -d | grep -E "DeskNotesAI|AndroidRuntime|FATAL|Writer" | cut -c1-300 | tail -40
+echo "== log"; adb logcat -d | grep -E "DeskNotesAI|FATAL|E AndroidRuntime|Writer" | cut -c1-300 | tail -40
 } 2>&1 | tee $O/emu.txt
 exit 0

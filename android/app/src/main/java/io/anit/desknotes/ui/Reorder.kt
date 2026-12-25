@@ -60,25 +60,28 @@ class Reorder(
         if (pull != 0f) scope.launch { shift += list.scrollBy(pull) }
     }
 
-    /** Put on each note. [onHold] runs when it was held but not moved. */
-    fun item(id: String, ids: () -> List<String>, enabled: Boolean = true, onHold: () -> Unit = {}): Modifier {
-        val lift = if (dragging == id) Modifier.zIndex(1f).graphicsLayer { translationY = shift; alpha = 0.92f } else Modifier
-        return lift.pointerInput(id, enabled) {
+    /** Put on each note: it follows the finger while it is dragged. */
+    fun lift(id: String): Modifier =
+        if (dragging == id) Modifier.zIndex(1f).graphicsLayer { translationY = shift; alpha = 0.92f } else Modifier
+
+    /** Goes right after the note's own clickable, so holding isn't also a tap.
+     *  [onHold] runs when it was held but not moved. */
+    fun hold(id: String, ids: List<String>, enabled: Boolean = true, onHold: () -> Unit = {}): Modifier =
+        Modifier.pointerInput(id, enabled, ids) {
             detectDragGesturesAfterLongPress(
                 onDragStart = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     far = 0f; shift = 0f
-                    if (enabled) { order = ids(); dragging = id }
+                    if (enabled) { order = ids; dragging = id }
                 },
                 onDrag = { change, d -> change.consume(); if (enabled) move(d.y) else far += abs(d.y) },
                 onDragEnd = {
                     val o = order; val was = dragging
                     if (far < viewConfiguration.touchSlop) onHold()
-                    else if (o != null && was != null && o != ids()) onDrop(o, was)
+                    else if (o != null && was != null && o != ids) onDrop(o, was)
                     dragging = null; order = null; shift = 0f
                 },
                 onDragCancel = { dragging = null; order = null; shift = 0f },
             )
         }
-    }
 }

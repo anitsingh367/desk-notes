@@ -142,6 +142,15 @@ object Organize {
                 if (to != null) there.getOrPut(to.id) { mutableListOf() }.add(b)
                 else fresh.getOrPut(topic) { mutableListOf() }.add(b)
             }
+            // finished points alone don't start a topic: they wait under DONE in "Other"
+            val idle = fresh.filter { (t, bs) -> t != Topics.OTHER && bs.all { done(it) } }
+            if (idle.isNotEmpty()) {
+                val rest = idle.values.flatten()
+                idle.keys.forEach { fresh.remove(it) }
+                val other = home(others, src.section, Topics.OTHER)
+                if (other != null) there.getOrPut(other.id) { mutableListOf() }.addAll(rest)
+                else fresh.getOrPut(Topics.OTHER) { mutableListOf() }.addAll(rest)
+            }
             for ((to, bs) in there) {
                 val n = list.first { it.id == to }
                 put(n.copy(text = add(n.text, bs)))

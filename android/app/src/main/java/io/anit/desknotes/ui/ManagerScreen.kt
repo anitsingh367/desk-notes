@@ -78,6 +78,7 @@ fun ManagerScreen(onOpen: (String) -> Unit) {
     var syncOpen by remember { mutableStateOf(false) }
     var writerOpen by remember { mutableStateOf(false) }
     val writer by Writer.state.collectAsState()
+    val sorting by Organizer.state.collectAsState()
 
     val listState = rememberLazyListState()
     val dragScope = rememberCoroutineScope()
@@ -100,9 +101,10 @@ fun ManagerScreen(onOpen: (String) -> Unit) {
             Text("DESK NOTES", style = label(n.secondary), modifier = Modifier.weight(1f))
             Text(
                 "[" + when {
+                    sorting.working -> "AI SORTING"
                     writer.step == Writer.Step.DOWNLOADING -> "AI ${writer.percent}%"
                     writer.writing -> "AI WRITING"
-                    writer.step == Writer.Step.READY && writer.on -> "AI ON"
+                    sorting.on || (writer.step == Writer.Step.READY && writer.on) -> "AI ON"
                     else -> "AI OFF"
                 } + "]", style = label(n.secondary), maxLines = 1,
                 modifier = Modifier.clip(CircleShape).clickable(onClickLabel = "AI writer settings") { writerOpen = true }
@@ -169,7 +171,8 @@ fun ManagerScreen(onOpen: (String) -> Unit) {
                     items(reorder.sorted(list) { it.id }, key = { it.id }) { note ->
                         NoteRow(
                             note,
-                            hold = { onHold -> reorder.item(note.id, { list.map { it.id } }, q.isEmpty(), onHold) },
+                            lift = reorder.lift(note.id),
+                            hold = { onHold -> reorder.hold(note.id, list.map { it.id }, q.isEmpty(), onHold) },
                             onOpen = { onOpen(note.id) },
                             onPin = { Edge.togglePin(context, note) },
                             onMove = { NotesStore.update(note.id) { it.copy(section = if (it.section == "work") "personal" else "work") } },
@@ -254,7 +257,7 @@ fun SortedLine(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun NoteRow(note: Note, hold: (onHold: () -> Unit) -> Modifier, onOpen: () -> Unit, onPin: () -> Unit, onMove: () -> Unit, onDelete: () -> Unit) {
+private fun NoteRow(note: Note, lift: Modifier, hold: (onHold: () -> Unit) -> Modifier, onOpen: () -> Unit, onPin: () -> Unit, onMove: () -> Unit, onDelete: () -> Unit) {
     val n = LocalN.current
     var menu by remember { mutableStateOf(false) }
     val (done, total) = taskCount(note.text)
@@ -262,12 +265,12 @@ private fun NoteRow(note: Note, hold: (onHold: () -> Unit) -> Modifier, onOpen: 
     val written by Writer.version.collectAsState()
     val (title, subtitle) = remember(note, labels, written) { note.heads }
     // hold and let go: menu; hold and drag: arrange
-    Column(Modifier.then(hold { menu = true }).background(n.bg)) {
+    Column(lift.background(n.bg)) {
         HorizontalDivider(color = n.border)
         Box {
             Row(
                 Modifier.fillMaxWidth()
-                    .clickable(onClick = onOpen)
+                    .clickable(onClick = onOpen).then(hold { menu = true })
                     .padding(vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

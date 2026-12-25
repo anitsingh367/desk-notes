@@ -164,11 +164,12 @@ fun DrawerPanel(
                 LazyColumn(state = listState, modifier = Modifier.weight(1f).padding(end = 10.dp)) {
                     items(reorder.sorted(inTab) { it.id }, key = { it.id }) { note ->
                         // each note is its own tile, so it's clear where one ends
-                        NoteCard(note, maxLines = 5, onOpen = { onOpenNote(note.id) }, trailing = {
+                        NoteCard(note, maxLines = 5, onOpen = { onOpenNote(note.id) },
+                            hold = reorder.hold(note.id, inTab.map { it.id }), trailing = {
                             NIconButton(NIcons.Pin, if (note.pinned) "Unpin from screen" else "Pin on screen",
                                 { onPin(note) }, tint = if (note.pinned) n.display else n.disabled, size = 18.dp)
                         },
-                            modifier = reorder.item(note.id, { inTab.map { it.id } }).padding(bottom = 10.dp).clip(RoundedCornerShape(16.dp))
+                            modifier = reorder.lift(note.id).padding(bottom = 10.dp).clip(RoundedCornerShape(16.dp))
                                 .background(n.surface).border(1.dp, n.border, RoundedCornerShape(16.dp)),
                             inner = PaddingValues(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 12.dp),
                         )
@@ -187,7 +188,7 @@ fun DrawerPanel(
 @Composable
 fun NoteCard(
     note: Note, maxLines: Int, onOpen: () -> Unit, trailing: @Composable () -> Unit = {}, modifier: Modifier = Modifier,
-    inner: PaddingValues = PaddingValues(vertical = 8.dp),
+    inner: PaddingValues = PaddingValues(vertical = 8.dp), hold: Modifier = Modifier,
 ) {
     val n = LocalN.current
     val labels by io.anit.desknotes.data.TaskAI.labels.collectAsState()
@@ -200,7 +201,7 @@ fun NoteCard(
     // the title line isn't repeated below (a made-up title isn't a line of the note)
     val titleLine = lines.indexOfFirst { it.plain.trim() == title }
     val (done, total) = taskCount(note.text)
-    Column(modifier.fillMaxWidth().clickable(onClick = onOpen).padding(inner)) {
+    Column(modifier.fillMaxWidth().clickable(onClick = onOpen).then(hold).padding(inner)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, fontFamily = Grotesk, fontWeight = FontWeight.Medium, fontSize = 16.sp, color = n.display,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))

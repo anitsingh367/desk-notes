@@ -190,7 +190,13 @@ fun TaskLabel(taskText: String, small: Boolean = false, note: io.anit.desknotes.
     if (topic.isNotEmpty() && small) return
     var menu by remember { mutableStateOf(false) }
     Box {
-        Box(
+        // the note's name already says the topic: only a small sign to move the point
+        if (topic.isNotEmpty()) Box(
+            Modifier.padding(start = 6.dp).size(24.dp).clip(RoundedCornerShape(999.dp))
+                .clickable(onClickLabel = "Move to another topic") { menu = true },
+            contentAlignment = Alignment.Center,
+        ) { Icon(NIcons.Swap, contentDescription = "Move to another topic", tint = n.disabled, modifier = Modifier.size(14.dp)) }
+        else Box(
             Modifier.padding(start = 8.dp).clip(RoundedCornerShape(999.dp))
                 .border(1.dp, if (cur.isEmpty()) Color.Transparent else n.borderStrong, RoundedCornerShape(999.dp))
                 .clickable(onClickLabel = "Change label") { menu = true }
