@@ -1,0 +1,101 @@
+trial/notes.json: 1 file pushed, 0 skipped. 1.2 MB/s (1282 bytes in 0.001s)
+/tmp/edge.xml: 1 file pushed, 0 skipped. 1.3 MB/s (151 bytes in 0.000s)
+Starting: Intent { cmp=io.anit.desknotes/.MainActivity }
+tap Wait: 
+tap Close app: 
+tap \+ NEW NOTE: 290 2232
+tap PERSONAL NOTE: 238 1991
+tap Back to all: 100 215
+1 
+2 
+3 VmHWM: 184204 kB
+4 
+5 
+6 
+7 
+8 
+9 
+10 
+11 
+12 
+13 
+14 
+15 
+16 
+17 
+18 
+19 
+20 
+21 
+22 
+23 
+24 
+25 
+26 
+27 
+28 
+29 
+30 
+--- new note sorted
+pers | SHOPPING |  | 2be07  | - buy hand cream // - buy a raincoat
+pers | - |  | trip  | # Lisbon trip // - Book the hotel // - taxi for the Lisbon flight
+pers | HEALTH |  | 8e106  | - book the dentist
+pers | - |  | mix  | - ~~Wash the car~~ // - ~~Paid the gas bill~~ // - ~~Email professor Lund~~ // - Finish the chapter on yeast // - Oskar still owes me 40 // - Plan spending for the month // - Practice answers for the chef interview //   - why this kitchen //     - and salary // - New menu cards for the bakery shop // - Why did the last clip get few views // - Blue one or red one
+pers | - |  | list  | - [x] Buy flour // - [x] Buy 1kg butter // - [ ] Buy a rolling pin // - [ ] oat milk and two lemons
+work | - |  | bake  | - Raise prices of the sourdough // - Call the flour supplier // - Get more clients
+tap \[AI: 619 215
+tap SORT : 607 1086
+--- old notes sorted
+pers | SHOPPING |  | 2be07  | - [x] Buy flour // - [x] Buy 1kg butter // - buy hand cream // - buy a raincoat // - Buy a rolling pin // - oat milk and two lemons
+pers | MONEY |  | mix  | - ~~Paid the gas bill~~ // - Oskar still owes me 40 // - Plan spending for the month
+work | BUSINESS |  | bake  | - Raise prices of the sourdough // - Call the flour supplier // - Get more clients
+pers | STUDY |  | 5e81d  | - ~~Email professor Lund~~ // - Finish the chapter on yeast
+pers | OTHER |  | f0e24  | - ~~Wash the car~~ // - Blue one or red one
+pers | CAREER |  | 95a7d  | - Practice answers for the chef interview //   - why this kitchen //     - and salary
+pers | BUSINESS |  | 48e29  | - New menu cards for the bakery shop
+pers | CONTENT |  | c1a94  | - Why did the last clip get few views
+pers | - |  | trip  | # Lisbon trip // - Book the hotel // - taxi for the Lisbon flight
+pers | HEALTH |  | 8e106  | - book the dentist
+ai process: []
+drag 156 1478 -> 126 1676
+--- dragged
+pers | MONEY |  | mix  | - ~~Paid the gas bill~~ // - Oskar still owes me 40 // - Plan spending for the month
+pers | SHOPPING |  | 2be07  | - [x] Buy flour // - [x] Buy 1kg butter // - buy hand cream // - buy a raincoat // - Buy a rolling pin // - oat milk and two lemons
+pers | STUDY |  | 5e81d  | - ~~Email professor Lund~~ // - Finish the chapter on yeast
+pers | OTHER |  | f0e24  | - ~~Wash the car~~ // - Blue one or red one
+pers | CAREER |  | 95a7d  | - Practice answers for the chef interview //   - why this kitchen //     - and salary
+pers | BUSINESS |  | 48e29  | - New menu cards for the bakery shop
+pers | CONTENT |  | c1a94  | - Why did the last clip get few views
+pers | - |  | trip  | # Lisbon trip // - Book the hotel // - taxi for the Lisbon flight
+pers | HEALTH |  | 8e106  | - book the dentist
+work | BUSINESS |  | bake  | - Raise prices of the sourdough // - Call the flour supplier // - Get more clients
+tap Shopping: 156 1676
+tap Move to another: 529 763
+tap HOME: 561 1102
+--- one point moved by hand
+pers | HOME |  | 4bde5  | - buy hand cream
+pers | MONEY |  | mix  | - ~~Paid the gas bill~~ // - Oskar still owes me 40 // - Plan spending for the month
+pers | SHOPPING |  | 2be07  | - [x] Buy flour // - [x] Buy 1kg butter // - buy a raincoat // - Buy a rolling pin // - oat milk and two lemons
+pers | STUDY |  | 5e81d  | - ~~Email professor Lund~~ // - Finish the chapter on yeast
+pers | OTHER |  | f0e24  | - ~~Wash the car~~ // - Blue one or red one
+pers | CAREER |  | 95a7d  | - Practice answers for the chef interview //   - why this kitchen //     - and salary
+pers | BUSINESS |  | 48e29  | - New menu cards for the bakery shop
+pers | CONTENT |  | c1a94  | - Why did the last clip get few views
+pers | - |  | trip  | # Lisbon trip // - Book the hotel // - taxi for the Lisbon flight
+pers | HEALTH |  | 8e106  | - book the dentist
+work | BUSINESS |  | bake  | - Raise prices of the sourdough // - Call the flour supplier // - Get more clients
+Starting: Intent { cmp=io.anit.desknotes/.MainActivity }
+tap UNDO: 
+--- undone
+pers | SHOPPING |  | 2be07  | - [x] Buy flour // - [x] Buy 1kg butter // - buy a raincoat // - Buy a rolling pin // - oat milk and two lemons
+pers | HOME |  | 4bde5  | - buy hand cream
+pers | MONEY |  | mix  | - ~~Paid the gas bill~~ // - Oskar still owes me 40 // - Plan spending for the month
+pers | STUDY |  | 5e81d  | - ~~Email professor Lund~~ // - Finish the chapter on yeast
+pers | OTHER |  | f0e24  | - ~~Wash the car~~ // - Blue one or red one
+pers | CAREER |  | 95a7d  | - Practice answers for the chef interview //   - why this kitchen //     - and salary
+pers | BUSINESS |  | 48e29  | - New menu cards for the bakery shop
+pers | CONTENT |  | c1a94  | - Why did the last clip get few views
+pers | - |  | trip  | # Lisbon trip // - Book the hotel // - taxi for the Lisbon flight
+pers | HEALTH |  | 8e106  | - book the dentist
+work | BUSINESS |  | bake  | - Raise prices of the sourdough // - Call the flour supplier // - Get more clients
+== log
