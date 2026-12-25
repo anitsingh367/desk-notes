@@ -11,9 +11,14 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: android
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -46,11 +51,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cp android/app/build/outputs/apk/release/app-release.apk DeskNotes.apk
-          gh release delete android-latest -y --cleanup-tag || true
-          gh release create android-latest DeskNotes.apk \
-            --title "Desk Notes for Android (build ${{ github.run_number }})" \
-            --notes "Open this page on your phone and tap DeskNotes.apk to install. Built from ${{ github.sha }}." \
-            --latest
+          # The old download stays until the new one is up. GitHub's upload
+          # sometimes hangs, so each try has a time limit.
+          again() { for i in 1 2 3 4; do timeout 150 "$@" && return 0; echo "try $i failed"; sleep 10; done; return 1; }
+          T="Desk Notes for Android (build ${{ github.run_number }})"
+          N="Open this page on your phone and tap DeskNotes.apk to install. Built from ${{ github.sha }}."
+          gh release view android-latest >/dev/null 2>&1 || again gh release create android-latest --title "$T" --notes "$N" --latest
+          again gh release upload android-latest DeskNotes.apk --clobber
+          again gh release edit android-latest --title "$T" --notes "$N" --draft=false --latest
 
       - name: Save the build log
         if: always()
