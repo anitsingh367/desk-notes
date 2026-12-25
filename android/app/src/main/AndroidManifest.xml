@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Edge drawer and pinned notes float over other apps -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -81,5 +82,12 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/nothing_widget_info" />
         </receiver>
+    
+        <!-- The AI library (MediaPipe) brings Google's uploader for usage
+             statistics. Without this entry it finds nowhere to send to, so
+             it drops them: nothing about the app's use goes to Google. -->
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            tools:node="remove" />
     </application>
 </manifest>
