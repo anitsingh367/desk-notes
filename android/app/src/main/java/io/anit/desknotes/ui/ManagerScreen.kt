@@ -221,6 +221,8 @@ private fun NoteRow(note: Note, onOpen: () -> Unit, onPin: () -> Unit, onMove: (
     val n = LocalN.current
     var menu by remember { mutableStateOf(false) }
     val (done, total) = taskCount(note.text)
+    val labels by io.anit.desknotes.data.TaskAI.labels.collectAsState()
+    val (title, subtitle) = remember(note.text, labels) { note.heads }
     Column {
         HorizontalDivider(color = n.border)
         Box {
@@ -231,10 +233,10 @@ private fun NoteRow(note: Note, onOpen: () -> Unit, onPin: () -> Unit, onMove: (
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(note.title, fontFamily = Grotesk, fontSize = 16.sp, color = n.display,
+                    Text(title, fontFamily = Grotesk, fontSize = 16.sp, color = n.display,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (note.subtitle.isNotEmpty()) {
-                        Text(note.subtitle, fontFamily = Grotesk, fontSize = 14.sp, color = n.secondary,
+                    if (subtitle.isNotEmpty()) {
+                        Text(subtitle, fontFamily = Grotesk, fontSize = 14.sp, color = n.secondary,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                     }
                 }

@@ -1,6 +1,13 @@
 package io.anit.desknotes.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -196,5 +203,42 @@ fun TaskLabel(taskText: String, small: Boolean = false) {
                 )
             }
         }
+    }
+}
+
+
+/** "DONE 08": tucks a note's finished points away or shows them. While they
+ *  are tucked away it also gives a short brief of what was done. */
+@Composable
+fun DoneBar(text: String, open: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier, small: Boolean = false) {
+    val n = LocalN.current
+    val labels by io.anit.desknotes.data.TaskAI.labels.collectAsState()
+    val count = remember(text) { io.anit.desknotes.data.Brief.finished(text).count }
+    if (count == 0) return
+    val groups = remember(text, open, labels) {
+        if (open) emptyList() else io.anit.desknotes.data.Brief.done(text, io.anit.desknotes.data.TaskAI::labelOf)
+    }
+    Column(
+        modifier.fillMaxWidth()
+            .clickable(role = Role.Button, onClickLabel = if (open) "Tuck finished points away" else "Show finished points", onClick = onToggle)
+            .padding(vertical = if (small) 6.dp else 12.dp),
+        verticalArrangement = Arrangement.spacedBy(if (small) 2.dp else 4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (open) NIcons.Down else NIcons.Right, contentDescription = null, tint = n.secondary, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("DONE " + count.toString().padStart(2, '0'), style = label(n.secondary, if (small) 10 else 11))
+        }
+        groups.take(if (small) 2 else 4).forEach { g ->
+            Row(Modifier.padding(start = 22.dp)) {
+                Text("${g.label} ${g.count}", style = label(n.disabled, if (small) 9 else 10), modifier = Modifier.alignByBaseline())
+                Spacer(Modifier.width(8.dp))
+                Text(g.line, fontFamily = Grotesk, fontSize = if (small) 12.sp else 14.sp, color = n.secondary,
+                    maxLines = if (small) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).alignByBaseline())
+            }
+        }
+        val rest = groups.drop(if (small) 2 else 4)
+        if (rest.isNotEmpty()) Text(rest.joinToString(" · ") { "${it.label} ${it.count}" },
+            style = label(n.disabled, if (small) 9 else 10), modifier = Modifier.padding(start = 22.dp))
     }
 }

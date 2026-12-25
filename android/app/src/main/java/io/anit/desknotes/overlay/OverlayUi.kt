@@ -183,20 +183,28 @@ fun NoteCard(
     inner: PaddingValues = PaddingValues(vertical = 8.dp),
 ) {
     val n = LocalN.current
+    val labels by io.anit.desknotes.data.TaskAI.labels.collectAsState()
+    val title = remember(note.text, labels) { note.title }
+    val doneOpen by NotesStore.doneOpen.collectAsState()
+    val open = note.id in doneOpen
     val lines = Markdown.lines(note.text)
-    val firstReal = lines.indexOfFirst { it.plain.isNotBlank() }
+    val hidden = if (open) emptySet() else io.anit.desknotes.data.Brief.finished(note.text).hidden
+    // the title line isn't repeated below (a made-up title isn't a line of the note)
+    val titleLine = lines.indexOfFirst { it.plain.trim() == title }
     val (done, total) = taskCount(note.text)
     Column(modifier.fillMaxWidth().clickable(onClick = onOpen).padding(inner)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(note.title, fontFamily = Grotesk, fontWeight = FontWeight.Medium, fontSize = 16.sp, color = n.display,
+            Text(title, fontFamily = Grotesk, fontWeight = FontWeight.Medium, fontSize = 16.sp, color = n.display,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (total > 0) Text("$done/$total", fontFamily = Mono, fontSize = 12.sp, color = n.secondary,
                 modifier = Modifier.padding(start = 8.dp))
             trailing()
         }
+        io.anit.desknotes.ui.DoneBar(note.text, open, { NotesStore.toggleDoneOpen(note.id) },
+            Modifier.padding(end = 10.dp), small = true)
         var shown = 0
         lines.forEachIndexed { i, l ->
-            if (i == firstReal || l.plain.isBlank() || shown >= maxLines) return@forEachIndexed
+            if (i == titleLine || i in hidden || l.plain.isBlank() || shown >= maxLines) return@forEachIndexed
             shown++
             Row(Modifier.padding(start = (l.level * 12).dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 when (l.kind) {

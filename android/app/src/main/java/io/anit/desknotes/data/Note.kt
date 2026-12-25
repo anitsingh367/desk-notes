@@ -32,11 +32,9 @@ data class Note(
         return o
     }
 
-    val title: String
-        get() = Markdown.plainLines(text).firstOrNull { it.isNotBlank() }?.trim() ?: "Empty note"
-
-    val subtitle: String
-        get() = Markdown.plainLines(text).filter { it.isNotBlank() }.drop(1).firstOrNull()?.trim() ?: ""
+    /** (title, line under it), made from what is still open; see Brief.title. */
+    val heads: Pair<String, String> get() = Brief.title(text, TaskAI::labelOf)
+    val title: String get() = heads.first
 
     companion object {
         private val OWN = setOf(

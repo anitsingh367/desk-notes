@@ -34,6 +34,7 @@ from richtext import RichEditor, md_to_plain, plain_to_md  # noqa: E402
 from icons import icon_image  # noqa: E402
 from sync import Sync, fingerprint, now_ms  # noqa: E402
 from tags import Tags, CATEGORIES, task_text  # noqa: E402
+from brief import brief_line, done_brief, note_title  # noqa: E402
 
 APP_ID = "io.anit.DeskNotes"
 DATA_DIR = os.path.join(GLib.get_user_data_dir(), "desknotes")
@@ -78,6 +79,11 @@ THEME_CSS = """
 .dn-header label, .dn-toolbar label {{ color: {primary}; font-family: MONO; font-size: 9pt; }}
 .dn-header .dn-tag {{ color: {secondary}; font-family: MONO; font-size: 8pt; letter-spacing: 1px; }}
 .dn-toolbar {{ padding: 2px 6px; background: {bg}; border-bottom: 1px solid {border}; }}
+.dn-done {{ padding: 5px 10px; min-height: 0; border: none; border-radius: 0; background: {bg};
+    background-image: none; box-shadow: none; border-bottom: 1px solid {border}; }}
+.dn-done:hover {{ background: {raised}; }}
+.dn-done .dn-brief {{ color: {primary}; font-family: TEXT; font-size: 9.5pt; }}
+.dn-done label {{ color: {secondary}; font-family: MONO; font-size: 8pt; }}
 .dn-text, .dn-text text {{ color: {primary}; caret-color: {display}; font-family: TEXT; }}
 .dn-text text selection {{ background: {display}; color: {ondisplay}; }}
 .dn-grip {{ color: {disabled}; padding: 0 3px 2px 0; }}
@@ -151,6 +157,14 @@ def note_plain(note):
     """The note's text without formatting marks."""
     text = note.get("text", "")
     return md_to_plain(text) if note.get("format") == "md" else text
+
+
+def note_heads(note, label_of):
+    """(title, line under it) for a note; see brief.py."""
+    text = note.get("text", "")
+    if note.get("format") != "md":
+        text = plain_to_md(text)
+    return note_title(text, label_of)
 
 
 def flat_button(label, tip):
@@ -392,6 +406,16 @@ class NoteWindow(Gtk.Window):
         body.get_style_context().add_class("dn-body")
         outer.pack_start(body, True, True, 0)
 
+        # ---- "DONE" fold: finished points tucked away behind one line
+        self._done_look = None
+        self.done_btn = Gtk.Button()
+        self.done_btn.set_relief(Gtk.ReliefStyle.NONE)
+        self.done_btn.set_can_focus(False)
+        self.done_btn.set_no_show_all(True)
+        self.done_btn.get_style_context().add_class("dn-done")
+        self.done_btn.connect("clicked", self._toggle_done)
+        body.pack_start(self.done_btn, False, False, 0)
+
         scroller = Gtk.ScrolledWindow()
         scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         self.overlay = Gtk.Overlay()
@@ -406,7 +430,10 @@ class NoteWindow(Gtk.Window):
         if note.get("format") != "md":
             md = plain_to_md(md)          # older plain-text note
         self.editor = RichEditor(self.textview, md, self._on_commit,
-                                 zoom=note.get("zoom", 1.0))
+                                 zoom=note.get("zoom", 1.0),
+                                 fold_done=not note.get("done_open", False))
+        self.editor.on_done_count = lambda _n: self._update_done_bar()
+        self._update_done_bar()
         self.editor.set_palette(palette())
         self._build_toolbar()
         self._setup_tags()
@@ -479,7 +506,56 @@ class NoteWindow(Gtk.Window):
         """Light / dark changed: redraw the icons and text colours."""
         for b, name, size in self._icons:
             self._draw_icon(b, name, size)
+        self._update_done_bar()
         self.editor.set_palette(palette())
+
+    # -- the "DONE" fold
+    def _update_done_bar(self):
+        """One line "DONE 08"; while folded, also a brief of what was done."""
+        n, folded = self.editor.done_count, self.editor.fold_done
+        brief = done_brief(self.editor.to_markdown(), self.app.tags.label) if n and folded else []
+        look = (n, folded, brief, palette()["secondary"])
+        if look == self._done_look:
+            return
+        self._done_look = look
+        child = self.done_btn.get_child()
+        if child is not None:
+            self.done_btn.remove(child)
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+        row = Gtk.Box(spacing=6)
+        row.pack_start(icon_image("chevron-right" if folded else "chevron-down",
+                                  palette()["secondary"], 12,
+                                  max(1, self.get_scale_factor())), False, False, 0)
+        row.pack_start(Gtk.Label(label=f"DONE {n:02d}"), False, False, 0)
+        col.pack_start(row, False, False, 0)
+        for label, count, words in brief[:4]:
+            line = Gtk.Box(spacing=8)
+            line.set_margin_start(18)
+            tag = Gtk.Label(label=f"{label} {count}", xalign=0)
+            line.pack_start(tag, False, False, 0)
+            txt = Gtk.Label(label=brief_line(words), xalign=0)
+            txt.get_style_context().add_class("dn-brief")
+            txt.set_ellipsize(3)
+            line.pack_start(txt, True, True, 0)
+            col.pack_start(line, False, False, 0)
+        if len(brief) > 4:
+            more = Gtk.Label(label=" · ".join(f"{g} {c}" for g, c, _ in brief[4:]), xalign=0)
+            more.set_margin_start(18)
+            more.set_ellipsize(3)
+            col.pack_start(more, False, False, 0)
+        col.show_all()
+        self.done_btn.add(col)
+        self.done_btn.set_tooltip_text(
+            "Show the finished points" if folded else "Tuck the finished points away")
+        self.done_btn.set_visible(n > 0)
+
+    def _toggle_done(self, *_):
+        fold = not self.editor.fold_done
+        self.editor.set_fold_done(fold)
+        self.note["done_open"] = not fold    # remembered per note, on this computer
+        self._update_done_bar()
+        self.app.store.changed()
+        self.textview.grab_focus()
 
     # -- task labels (CAREER, MONEY...) drawn at the right end of each task;
     #    they are only painted, never part of the note's text
@@ -509,7 +585,7 @@ class NoteWindow(Gtk.Window):
         tags = self.app.tags
         pal = palette()
         buf = tv.get_buffer()
-        lines = self.editor.to_markdown().split("\n")
+        lines = self.editor.visible_markdown()
         if len(lines) != buf.get_line_count():
             return False
         self._pills = []
@@ -617,13 +693,12 @@ class NoteWindow(Gtk.Window):
         return False
 
     def _update_title(self):
-        """Name the window after the note's first line, so notes are
+        """Name the window after what the note is about, so notes are
         easy to tell apart in Alt+Tab."""
-        first = next((ln.strip(" •◦▪☐☑") for ln in note_plain(self.note).splitlines()
-                      if ln.strip()), "")
+        first, _ = note_heads(self.note, self.app.tags.label)
         if len(first) > 40:
             first = first[:40] + "…"
-        self.set_title(first or "Empty note")
+        self.set_title(first)
 
     def load_remote(self):
         """The note was changed on another device: show the new version."""
@@ -645,6 +720,7 @@ class NoteWindow(Gtk.Window):
         self.note["format"] = "md"
         self.note["zoom"] = self.editor.zoom
         self._update_title()
+        self._update_done_bar()
         if changed:
             self.app.store.changed()
 
@@ -990,9 +1066,7 @@ class ManagerWindow(Gtk.ApplicationWindow):
         h.get_style_context().add_class("dn-row")
         row.add(h)
 
-        lines = [ln.strip(" •◦▪☐☑") for ln in note_plain(note).splitlines() if ln.strip()]
-        title = lines[0] if lines else "Empty note"
-        sub = lines[1] if len(lines) > 1 else ""
+        title, sub = note_heads(note, self.app.tags.label)
         texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         texts.set_valign(Gtk.Align.CENTER)
         t = Gtk.Label(label=title, xalign=0)
@@ -1271,6 +1345,8 @@ class DeskNotesApp(Gtk.Application):
     def _labels_changed(self):
         for w in self.windows.values():
             w.textview.queue_draw()
+            w._update_title()
+            w._update_done_bar()
         if self.manager is not None:
             self.manager.schedule_refresh()
 

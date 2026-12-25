@@ -244,7 +244,7 @@ class RichEditor:
 
     BASE_PT = 11.0
 
-    def __init__(self, textview, markdown, on_commit, zoom=1.0):
+    def __init__(self, textview, markdown, on_commit, zoom=1.0, fold_done=False):
         self.tv = textview
         self.buf = textview.get_buffer()
         self.on_commit = on_commit
@@ -256,6 +256,14 @@ class RichEditor:
         self._norm_id = None
         self._commit_id = None
         self.history, self.hidx = [], -1
+        # The "DONE" fold. While folded, finished points are taken out of the
+        # text box and kept here, each run with a mark where it belongs; every
+        # reader of the note goes through to_markdown(), which puts them back.
+        self.fold_done = fold_done
+        self.done_count = 0
+        self.on_done_count = None
+        self._stash = []             # [(mark, after_line, [markdown lines])]
+        self._only_done = False      # nothing but finished points in the note
         self.zoom = zoom
         self._css = Gtk.CssProvider()
         textview.get_style_context().add_provider(
@@ -372,7 +380,23 @@ class RichEditor:
         with _Busy(self):
             b = self.buf
             b.set_text("")
+            for mark, _after, _lines in self._stash:
+                b.delete_mark(mark)
+            self._stash, self._only_done = [], False
             lines = md.split("\n")
+            hidden, self.done_count = finished_lines(lines)
+            runs = []                    # [(visible line it sits above, [lines])]
+            if self.fold_done and hidden:
+                shown = []
+                for i, raw in enumerate(lines):
+                    if i not in hidden:
+                        shown.append(raw)
+                    elif runs and i - 1 in hidden:
+                        runs[-1][1].append(raw)
+                    else:
+                        runs.append((len(shown), [raw]))
+                self._only_done = not shown
+                lines = shown
             for i, raw in enumerate(lines):
                 info = parse_line(raw)
                 end = b.get_end_iter()
@@ -392,13 +416,77 @@ class RichEditor:
                         b.insert(end, text)
                 if i < len(lines) - 1:
                     b.insert(b.get_end_iter(), "\n")
+            for above, run in runs:
+                if above < len(lines) or not lines:
+                    self._stash.append((b.create_mark(
+                        None, self._line_start(above), True), False, run))
+                else:                    # finished points at the very end
+                    self._stash.append((b.create_mark(
+                        None, b.get_end_iter(), True), True, run))
             for n in range(b.get_line_count()):
                 self._normalize_line(n)
             self._renumber()
             b.place_cursor(b.get_end_iter())
+        self._tell_done_count()
+
+    # ------------------------------------------------- the "DONE" fold --
+    def set_fold_done(self, fold):
+        """Tuck the finished points away, or show them again."""
+        if fold == self.fold_done:
+            return
+        self.flush()
+        n, col = self._cursor().get_line(), self._cursor().get_line_offset()
+        full = self._full_index(n)
+        md = self.to_markdown()
+        self.fold_done = fold
+        self.load(md)
+        lines = md.split("\n")
+        if fold:
+            hidden = finished_lines(lines)[0]
+            n = sum(1 for i in range(full) if i not in hidden)
+        else:
+            n = full
+        n = max(0, min(n, self.buf.get_line_count() - 1))
+        with _Busy(self):
+            it = self._line_start(n)
+            it.forward_chars(min(col, self._line_end(n).get_line_offset()))
+            self.buf.place_cursor(it)
+
+    def _tell_done_count(self):
+        if self.on_done_count:
+            self.on_done_count(self.done_count)
+
+    def _stash_at(self):
+        """({line: [folded lines above it]}, {line: [folded lines below it]})"""
+        above, below = {}, {}
+        for mark, after, run in self._stash:
+            it = self.buf.get_iter_at_mark(mark)
+            side = below if after or not it.starts_line() else above
+            side.setdefault(it.get_line(), []).extend(run)
+        return above, below
+
+    def _full_index(self, n):
+        """Line n of the text box -> its line number in the whole note."""
+        above, below = self._stash_at()
+        return n + sum(len(r) for k, r in above.items() if k <= n) + \
+            sum(len(r) for k, r in below.items() if k < n)
+
+    def visible_markdown(self):
+        """Only what is in the text box now (one entry per line of it)."""
+        return [self._line_md(n) for n in range(self.buf.get_line_count())]
 
     def to_markdown(self):
-        return "\n".join(self._line_md(n) for n in range(self.buf.get_line_count()))
+        """The whole note, finished points included even while folded away."""
+        lines = self.visible_markdown()
+        if not self._stash:
+            return "\n".join(lines)
+        if self._only_done and self.buf.get_char_count() == 0:
+            return "\n".join(l for _m, _a, run in self._stash for l in run)
+        above, below = self._stash_at()
+        out = []
+        for n, line in enumerate(lines):
+            out += above.get(n, []) + [line] + below.get(n, [])
+        return "\n".join(out)
 
     def _line_md(self, n, start=None, end=None, prefix=True):
         """Line n as Markdown; start/end (offsets) limit it to a part of the line."""
@@ -565,8 +653,25 @@ class RichEditor:
     def _renumber(self):
         b = self.buf
         counters = {}
+        above, below = self._stash_at()
+
+        def count_folded(run):           # folded points keep their numbers
+            for raw in run:
+                info = parse_line(raw)
+                lvl = info["level"]
+                if info["kind"] == "num":
+                    for k in [k for k in counters if k > lvl]:
+                        del counters[k]
+                    counters[lvl] = counters.get(lvl, 0) + 1
+                elif info["kind"]:
+                    for k in [k for k in counters if k >= lvl]:
+                        del counters[k]
+                else:
+                    counters.clear()
+
         with _Busy(self):
             for n in range(b.get_line_count()):
+                count_folded(below.get(n - 1, []) + above.get(n, []))
                 info = self.line_info(n)
                 lvl = info["level"]
                 if info["kind"] == "num":
@@ -654,12 +759,17 @@ class RichEditor:
         self._norm_now()
         after = self.to_markdown()
         new = settle_done(before, after)
-        if new == after:
+        fold = self.fold_done and bool(finished_lines(self.visible_markdown())[0])
+        if new == after and not fold:
             return
-        pos = self._cursor().get_offset()
+        pos, n = self._cursor().get_offset(), self._cursor().get_line()
         self.load(new)
         with _Busy(self):
-            self.buf.place_cursor(self._it(min(pos, self.buf.get_char_count())))
+            if fold:                     # it was tucked away: go to the next point
+                self.buf.place_cursor(self._line_end(
+                    min(n, self.buf.get_line_count() - 1)))
+            else:
+                self.buf.place_cursor(self._it(min(pos, self.buf.get_char_count())))
         self._schedule_commit()
 
     def toggle_inline(self, name):
@@ -740,6 +850,12 @@ class RichEditor:
         if not info["kind"]:
             return False
         new = max(0, min(MAX_LEVEL, info["level"] + delta))
+        if self._stash and delta > 0:
+            # it would become a sub-point of a folded point and vanish with it
+            lines, full = self.to_markdown().split("\n"), self._full_index(n)
+            lines[full] = "  " * (new - info["level"]) + lines[full]
+            if full in finished_lines(lines)[0]:
+                return True
         if new != info["level"]:
             self._set_prefix(n, info["kind"], new, info["checked"])
             with _Busy(self):
@@ -757,6 +873,9 @@ class RichEditor:
         self.flush()
         lines = self.to_markdown().split("\n")
         info = [parse_line(l) for l in lines]
+        col = self._cursor().get_line_offset() - self._prefix_len(n)
+        folded = finished_lines(lines)[0] if self._stash else set()
+        n = self._full_index(n)
         lvl = info[n]["level"]
 
         def block_end(i):
@@ -768,8 +887,8 @@ class RichEditor:
         end = block_end(n)
         if direction < 0:
             p = n - 1
-            while p >= 0 and info[p]["kind"] and info[p]["level"] > lvl:
-                p -= 1
+            while p >= 0 and info[p]["kind"] and (info[p]["level"] > lvl or p in folded):
+                p -= 1                           # (folded points are stepped over)
             if p < 0 or not info[p]["kind"] or info[p]["level"] != lvl:
                 return True                      # already first in its list
             a, b, c = p, n, end                  # [a,b) above, [b,c) us
@@ -779,10 +898,19 @@ class RichEditor:
             if end >= len(lines) or not info[end]["kind"] or info[end]["level"] != lvl:
                 return True                      # already last in its list
             c = block_end(end)
+            while c < len(lines) and end in folded and info[c]["kind"] and \
+                    info[c]["level"] == lvl:
+                end, c = c, block_end(c)
+            if end in folded:
+                return True                      # only folded points below
+            end = block_end(n)
             new = lines[:n] + lines[end:c] + lines[n:end] + lines[c:]
             new_n = n + (c - end)
-        col = self._cursor().get_line_offset() - self._prefix_len(n)
         self.load("\n".join(new))
+        if self._stash:
+            folded = finished_lines(new)[0]
+            new_n -= sum(1 for i in range(new_n) if i in folded)
+        new_n = min(new_n, self.buf.get_line_count() - 1)
         with _Busy(self):
             it = self._content_start(new_n)
             room = self._line_end(new_n).get_offset() - it.get_offset()
@@ -1140,6 +1268,10 @@ class RichEditor:
     def _commit(self):
         self._commit_id = None
         md = self.to_markdown()
+        count = finished_lines(md.split("\n"))[1]
+        if count != self.done_count:
+            self.done_count = count
+            self._tell_done_count()
         if not self._restoring:
             self._snapshot()
         self.on_commit(md)
@@ -1193,15 +1325,64 @@ class RichEditor:
 _RE_ITEM = re.compile(r"^( *)(- \[[ xX]\] |[-*] |\d+\. )(.*)$")
 
 
+def _all_struck(info):
+    """Every word of the line is struck through (bold / italic don't matter)."""
+    words = [tags for text, tags in info["segs"] if text.strip()]
+    return bool(words) and all("strike" in tags for tags in words)
+
+
 def item_done(line):
-    m = _RE_ITEM.match(line)
-    if not m:
-        return False
-    if m.group(2).startswith("- ["):
-        return m.group(2)[3] in "xX"
-    # the whole text struck through (bold or italic around it is fine)
-    c = m.group(3).replace("**", "").strip().strip("*_").strip()
-    return len(c) > 4 and c.startswith("~~") and c.endswith("~~") and "~~" not in c[2:-2]
+    """A ticked box, or a point whose whole text is struck through."""
+    info = parse_line(line)
+    if info["kind"] == "check":
+        return info["checked"]
+    return bool(info["kind"]) and _all_struck(info)
+
+
+def finished_lines(lines):
+    """Which lines the "DONE" fold hides: ({line numbers}, how many items).
+    That is every finished point with its sub-points, at any level, and any
+    plain line that is struck through as a whole."""
+    hidden, entries = _scan_finished(lines)
+    return hidden, len(entries)
+
+
+def finished_entries(lines):
+    """Line numbers of the finished points themselves (no sub-points)."""
+    return _scan_finished(lines)[1]
+
+
+def _scan_finished(lines):
+    hidden, entries, i = set(), [], 0
+    while i < len(lines):
+        line = lines[i]
+        info = parse_line(line)
+        if info["kind"]:
+            done = info["checked"] if info["kind"] == "check" else _all_struck(info)
+        else:
+            done = not info["heading"] and _all_struck(info)
+        if not done:
+            i += 1
+            continue
+        entries.append(i)
+        hidden.add(i)
+        i += 1
+        if info["kind"]:
+            lead = len(line) - len(line.lstrip(" "))
+            while i < len(lines) and lines[i].strip() and \
+                    len(lines[i]) - len(lines[i].lstrip(" ")) > lead:
+                hidden.add(i)                    # its sub-points go with it
+                i += 1
+    return hidden, entries
+
+
+def without_finished(md):
+    """The note without its finished points (all of it if nothing else is left)."""
+    lines = md.split("\n")
+    hidden, _ = finished_lines(lines)
+    rest = [l for n, l in enumerate(lines) if n not in hidden]
+    has_text = any(t.strip() for l in rest for t, _ in parse_line(l)["segs"])
+    return "\n".join(rest) if has_text else md
 
 
 def _item_key(line):

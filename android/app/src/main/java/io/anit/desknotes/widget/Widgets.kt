@@ -85,6 +85,15 @@ class ToggleCheckAction : ActionCallback {
     }
 }
 
+/** Shows or tucks away the finished points from the home screen. */
+class ToggleDoneAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        NotesStore.init(context)
+        val id = parameters[KEY_NOTE] ?: return
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { NotesStore.toggleDoneOpen(id) }
+    }
+}
+
 private fun openNote(ctx: Context, id: String?) =
     actionStartActivity(MainActivity.openIntent(ctx, id))
 
@@ -101,7 +110,9 @@ abstract class NoteWidget : GlanceAppWidget() {
         provideContent {
             val notes by NotesStore.notes.collectAsState()
             val settings by WidgetPrefs.version.collectAsState()
-            @Suppress("UNUSED_VARIABLE") val redrawOn = settings
+            val labels by io.anit.desknotes.data.TaskAI.labels.collectAsState()   // titles use them
+            val doneOpen by NotesStore.doneOpen.collectAsState()
+            @Suppress("UNUSED_VARIABLE") val redrawOn = Triple(settings, labels, doneOpen)
             val noteId = WidgetPrefs.noteId(context, widget)
             val note = notes.firstOrNull { it.id == noteId }
             Draw(context, widget, note)
@@ -216,9 +227,17 @@ class NothingWidget : NoteWidget() {
 @Composable
 private fun NoteLines(context: Context, note: Note, size: Int) {
     val lines = Markdown.lines(note.text)
-    val firstReal = lines.indexOfFirst { it.plain.isNotBlank() }
-    val rows = lines.withIndex().filter { (i, l) -> i != firstReal && l.plain.isNotBlank() }
+    val title = note.title
+    val titleLine = lines.indexOfFirst { it.plain.trim() == title }
+    val fin = io.anit.desknotes.data.Brief.finished(note.text)
+    val open = note.id in NotesStore.doneOpen.value
+    val rows = lines.withIndex().filter { (i, l) -> i != titleLine && l.plain.isNotBlank() && (open || i !in fin.hidden) }
     LazyColumn(GlanceModifier.fillMaxSize()) {
+        if (fin.count > 0) item {
+            Text((if (open) "▾ " else "▸ ") + "DONE " + fin.count.toString().padStart(2, '0'), style = labelStyle(),
+                modifier = GlanceModifier.fillMaxWidth().padding(vertical = 6.dp)
+                    .clickable(actionRunCallback<ToggleDoneAction>(actionParametersOf(KEY_NOTE to note.id))))
+        }
         itemsIndexed(rows) { _, (i, l) ->
             val indent = (l.level * 12).dp
             when (l.kind) {

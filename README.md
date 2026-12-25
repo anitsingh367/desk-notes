@@ -66,6 +66,17 @@ open it on your phone and tap **DeskNotes.apk** to install or update.
 - **Pinned notes**: keep a note floating on screen, drag it anywhere, shrink it to a dot
 - Works as an Android 17 **Bubble** (long-press the app icon › Bubble)
 
+## Finished points
+
+- Ticked or struck-through points gather at the top of their list and are
+  tucked away behind one line, **DONE 08**. Click it to show or hide them;
+  each note remembers this on each device.
+- While tucked away, a short brief says what was done, grouped by label.
+- A note's title comes from what is still open in it ("Business, Money &
+  Career"). A heading or a plain first line of your own always wins.
+- The brief and the title are made by simple rules from the labels and key
+  words. They are only shown, never written into the note.
+
 ## Sync between computer and phone
 
 Press **Sync…** at the bottom of the Notes Manager (on both the computer and

@@ -60,6 +60,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.anit.desknotes.data.Brief
 import io.anit.desknotes.data.Markdown
 import io.anit.desknotes.data.NotesStore
 import io.anit.desknotes.overlay.Edge
@@ -79,6 +80,8 @@ fun EditorScreen(noteId: String, onBack: () -> Unit, overlay: Boolean = false) {
         LaunchedEffect(Unit) { onBack() }
         return
     }
+    val doneOpen by NotesStore.doneOpen.collectAsState()
+    val folded = noteId !in doneOpen
     var editing by remember(noteId) { mutableStateOf(note.text.isBlank()) }
     var value by remember(noteId) { mutableStateOf(TextFieldValue(note.text, TextRange(note.text.length))) }
     val focus = remember { FocusRequester() }
@@ -150,43 +153,57 @@ fun EditorScreen(noteId: String, onBack: () -> Unit, overlay: Boolean = false) {
         }
         Text("EDITED $time · $state", style = label(n.disabled),
             modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 4.dp))
+        DoneBar(value.text, open = !folded, onToggle = { NotesStore.toggleDoneOpen(noteId) },
+            modifier = Modifier.padding(horizontal = 20.dp))
 
         if (editing) {
             BasicTextField(
                 value = value,
-                onValueChange = { value = smartEdit(value, it) },
+                onValueChange = { value = smartEdit(value, it, folded) },
                 textStyle = TextStyle(fontFamily = Grotesk, fontSize = 17.sp, color = n.primary, lineHeight = 26.sp),
                 cursorBrush = SolidColor(n.display),
-                visualTransformation = MarkdownLook(n.primary),
+                visualTransformation = MarkdownLook(n.primary, folded, value.selection),
                 modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).focusRequester(focus)
             )
             FormatBar { action ->
-                val next = action(value)
+                val acted = action(value)
+                // a point must not slip under a tucked-away one and vanish
+                val next = if (folded && Brief.slidUnder(value.text, acted.text, acted.selection.min)) value else acted
                 val settled = Markdown.settleDone(value.text, next.text)
                 value = if (settled == next.text) next
-                        else TextFieldValue(settled, TextRange(next.selection.start.coerceAtMost(settled.length)))
+                        else TextFieldValue(settled, TextRange(
+                            if (folded) Brief.outOfFinished(settled, next.selection.start)
+                            else next.selection.start.coerceAtMost(settled.length)))
             }
         } else {
             NoteView(value.text, onToggle = { line -> NotesStore.toggleCheck(noteId, line) },
                 onTapLine = { line ->
+                    // everything is finished: start a new point below
+                    if (line >= value.text.split("\n").size) {
+                        val more = value.text.trimEnd('\n') + "\n- "
+                        value = TextFieldValue(more, TextRange(more.length))
+                        editing = true
+                        return@NoteView
+                    }
                     val start = value.text.split("\n").take(line).sumOf { it.length + 1 }
                     val end = start + (value.text.split("\n").getOrNull(line)?.length ?: 0)
                     value = value.copy(selection = TextRange(end.coerceAtMost(value.text.length)))
                     editing = true
                 },
-                modifier = Modifier.weight(1f))
+                modifier = Modifier.weight(1f), folded = folded)
         }
     }
 }
 
 /** The note shown formatted, with tickable square boxes. */
 @Composable
-fun NoteView(text: String, onToggle: (Int) -> Unit, onTapLine: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun NoteView(text: String, onToggle: (Int) -> Unit, onTapLine: (Int) -> Unit, modifier: Modifier = Modifier, folded: Boolean = false) {
     val n = LocalN.current
     val ink = n.primary
     val faded = n.disabled
     val lines = Markdown.lines(text)
     val counters = IntArray(6)
+    val hidden = if (folded) Brief.finished(text).hidden else emptySet()
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
         lines.forEachIndexed { i, l ->
             if (l.kind == Markdown.Kind.NUM) {
@@ -194,6 +211,7 @@ fun NoteView(text: String, onToggle: (Int) -> Unit, onTapLine: (Int) -> Unit, mo
                 for (k in l.level + 1 until counters.size) counters[k] = 0
             } else if (l.kind == Markdown.Kind.PLAIN) counters.fill(0)
             val number = counters[l.level.coerceIn(0, 5)]
+            if (i in hidden) return@forEachIndexed   // tucked away under "DONE"
             val size = when (l.heading) { 1 -> 28.sp; 2 -> 21.sp; else -> 17.sp }
             Row(
                 Modifier.fillMaxWidth().padding(start = (l.level * 18).dp, top = if (l.heading > 0) 10.dp else 3.dp, bottom = 3.dp)
@@ -224,8 +242,8 @@ fun NoteView(text: String, onToggle: (Int) -> Unit, onTapLine: (Int) -> Unit, mo
                 }
             }
         }
-        if (text.isBlank()) Text("Tap to write…", color = faded, fontFamily = Grotesk, fontSize = 17.sp,
-            modifier = Modifier.clickable { onTapLine(0) })
+        if (text.isBlank() || hidden.size == lines.size) Text("Tap to write…", color = faded, fontFamily = Grotesk, fontSize = 17.sp,
+            modifier = Modifier.clickable { onTapLine(if (text.isBlank()) 0 else lines.size) })
     }
 }
 
@@ -265,9 +283,13 @@ private val LIST_MARK = Regex("""^( *)(- \[[ xX]\] |[-*] |(\d+)\. )""")
 
 /** Typing helpers: -> becomes →, <- becomes ←, Enter continues a list,
  *  Enter on an empty list item ends the list. */
-fun smartEdit(old: TextFieldValue, new: TextFieldValue): TextFieldValue {
+fun smartEdit(old: TextFieldValue, new: TextFieldValue, folded: Boolean = false): TextFieldValue {
     val t = new.text
     val p = new.selection.start
+    // Backspace right below tucked-away points would glue this line onto one
+    // of them, so it does nothing there.
+    if (folded && t.length == old.text.length - 1 && old.selection.collapsed && old.selection.start == p + 1 &&
+        old.text[p] == '\n' && Brief.hiddenRanges(old.text, p + 1, p + 1).any { it.last == p }) return old
     // Backspace on the space of an indented list mark: move the point out a
     // level instead of removing its bullet.
     if (t.length == old.text.length - 1 && new.selection.collapsed && old.selection.collapsed &&
@@ -295,6 +317,7 @@ fun smartEdit(old: TextFieldValue, new: TextFieldValue): TextFieldValue {
             val m = LIST_MARK.find(before)
             if (m != null && before.length == m.value.length && p == lineEnd && m.groupValues[1].length < 8) {
                 val out = t.substring(0, lineStart) + "  " + before + t.substring(p)
+                if (folded && Brief.slidUnder(old.text, out, p + 1)) return old
                 return TextFieldValue(out, TextRange(p - 1 + 2))
             }
         }
@@ -409,7 +432,9 @@ private fun cycleHeading(v: TextFieldValue): TextFieldValue = rewriteLines(v) { 
 
 /** While typing: formatting marks are shown faded, and bold / italic /
  *  struck text looks the part. The text itself is never changed. */
-private class MarkdownLook(private val ink: Color) : VisualTransformation {
+private class MarkdownLook(
+    private val ink: Color, private val folded: Boolean, private val sel: TextRange,
+) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         val s = text.text
         val faded = SpanStyle(color = ink.copy(alpha = 0.35f))
@@ -449,6 +474,17 @@ private class MarkdownLook(private val ink: Color) : VisualTransformation {
             }
             lineStart += line.length + 1
         }
-        return TransformedText(b.toAnnotatedString(), OffsetMapping.Identity)
+        val full = b.toAnnotatedString()
+        val cut = if (folded) Brief.hiddenRanges(s, sel.min.coerceAtMost(s.length), sel.max.coerceAtMost(s.length)) else emptyList()
+        if (cut.isEmpty()) return TransformedText(full, OffsetMapping.Identity)
+        // finished points are left out of the box (never out of the text)
+        val out = AnnotatedString.Builder()
+        var from = 0
+        for (r in cut) { out.append(full.subSequence(from, r.first)); from = r.last + 1 }
+        out.append(full.subSequence(from, full.length))
+        return TransformedText(out.toAnnotatedString(), object : OffsetMapping {
+            override fun originalToTransformed(offset: Int) = Brief.toShown(cut, offset)
+            override fun transformedToOriginal(offset: Int) = Brief.toWhole(cut, offset, s)
+        })
     }
 }

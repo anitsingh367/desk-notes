@@ -72,6 +72,20 @@ object TaskAI {
 
     fun key(text: String) = text.trim().lowercase().replace(Regex("\\s+"), " ")
 
+    /** The label to show for a task: the known one, else a quick guess from
+     *  clear words (the model may still be starting). */
+    fun labelOf(text: String): String {
+        val k = key(text)
+        _labels.value[k]?.let { return it }
+        if (::prefs.isInitialized) corrections()[k]?.let { return it }
+        return byWords(text)
+    }
+
+    private fun byWords(text: String): String {
+        val words = key(text).replace(Regex("[^a-z0-9 ]"), " ").split(" ").filter { it.isNotEmpty() }.toSet()
+        return KEYWORDS.entries.firstOrNull { (_, keys) -> keys.any { it in words } }?.key ?: ""
+    }
+
     fun init(context: Context) {
         if (::prefs.isInitialized) return
         prefs = context.applicationContext.getSharedPreferences("task_ai", Context.MODE_PRIVATE)
@@ -189,10 +203,7 @@ object TaskAI {
         embedder!!.embed(text).embeddingResult().embeddings().first()
 
     private fun classify(text: String): String {
-        val words = key(text).replace(Regex("[^a-z0-9 ]"), " ").split(" ").filter { it.isNotEmpty() }.toSet()
-        for ((label, keys) in KEYWORDS) {
-            if (keys.any { it in words }) return label
-        }
+        byWords(text).let { if (it.isNotEmpty()) return it }
         if (embedder == null || broken) return ""
         return try {
             val v = embed(text)

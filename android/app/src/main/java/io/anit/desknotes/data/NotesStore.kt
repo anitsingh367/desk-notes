@@ -26,6 +26,10 @@ object NotesStore {
     /** Sections folded shut in the Notes Manager. */
     val collapsed: StateFlow<Set<String>> = _collapsed
 
+    private val _doneOpen = MutableStateFlow<Set<String>>(emptySet())
+    /** Notes whose finished points are shown (they start tucked away). */
+    val doneOpen: StateFlow<Set<String>> = _doneOpen
+
     /** Called after every change (widgets refresh themselves here). */
     var onChanged: ((Context) -> Unit)? = null
     /** Called after a change made on this phone (starts a sync). */
@@ -51,6 +55,7 @@ object NotesStore {
         }
         _notes.value = list
         _collapsed.value = readCollapsed()
+        _doneOpen.value = readSet("done_open")
         loaded = true
     }
 
@@ -105,9 +110,19 @@ object NotesStore {
         changed()
     }
 
-    private fun readCollapsed(): Set<String> {
-        val arr = ui.optJSONArray("collapsed") ?: return emptySet()
+    private fun readCollapsed(): Set<String> = readSet("collapsed")
+
+    private fun readSet(name: String): Set<String> {
+        val arr = ui.optJSONArray(name) ?: return emptySet()
         return (0 until arr.length()).map { arr.optString(it) }.toSet()
+    }
+
+    /** Show or tuck away a note's finished points (on this phone only). */
+    fun toggleDoneOpen(id: String) {
+        val now = if (id in _doneOpen.value) _doneOpen.value - id else _doneOpen.value + id
+        ui.put("done_open", JSONArray(now.toList()))
+        _doneOpen.value = now
+        changed()
     }
 
     fun setCollapsed(section: String, collapsed: Boolean) {

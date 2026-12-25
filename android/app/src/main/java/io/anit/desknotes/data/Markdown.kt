@@ -146,12 +146,8 @@ object Markdown {
     private val ITEM = Regex("""^( *)(- \[[ xX]\] |[-*] |\d+\. )(.*)$""")
 
     fun itemDone(line: String): Boolean {
-        val m = ITEM.find(line) ?: return false
-        val mark = m.groupValues[2]
-        if (mark.startsWith("- [")) return mark[3] == 'x' || mark[3] == 'X'
-        // the whole text struck through (bold or italic around it is fine)
-        val c = m.groupValues[3].replace("**", "").trim().trim('*', '_').trim()
-        return c.length > 4 && c.startsWith("~~") && c.endsWith("~~") && !c.substring(2, c.length - 2).contains("~~")
+        val l = parseLine(line)
+        return l.kind != Kind.PLAIN && Brief.isFinished(l)
     }
 
     private fun itemKey(line: String): String {
