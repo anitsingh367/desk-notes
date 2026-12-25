@@ -9,6 +9,7 @@ the same rules in Brief.kt - keep the two alike.
 
 import re
 
+import topics
 from richtext import finished_entries, parse_line, without_finished
 
 # words that say nothing about the subject; they also split a task into phrases
@@ -83,27 +84,48 @@ def brief_line(words, most=3):
     return " · ".join(words[:most]) + (f" · +{more}" if more > 0 else "")
 
 
-def note_title(md, label_of):
-    """(title, line under it). Your own first line wins when it is a heading
-    or plain text above a list; otherwise the title says what the open points
-    are about."""
+def _rows(md):
     rows = [(parse_line(l), _plain(l)) for l in without_finished(md).split("\n")]
     rows = [(info, t) for info, t in rows if t]
+    if not rows:
+        rows = [(info, t) for info, t in ((parse_line(l), _plain(l)) for l in md.split("\n")) if t]
+    return rows
+
+
+def first_open(md):
+    """The first point that is still open (or the first line)."""
+    rows = _rows(md)
+    return rows[0][1] if rows else ""
+
+
+def note_title(md, label_of):
+    """(title, line under it) for a note without a topic. Your own first line
+    wins when it is a heading or plain text above a list. Otherwise the title
+    says what the points are about: one topic when most agree, or the main
+    ones. With few open points the finished ones count too."""
+    rows = _rows(md)
     if not rows:
         return "Empty note", ""
     first = rows[0][1]
     second = rows[1][1] if len(rows) > 1 else ""
-    tasks = [t for info, t in rows if info["kind"] and info["level"] == 0]
-    if not rows[0][0]["kind"] or len(tasks) < 3:
+
+    def points(rs):
+        return [t for info, t in rs if info["kind"] and info["level"] == 0 and t]
+    if not rows[0][0]["kind"]:
+        return first, second
+    tasks = points(rows)
+    if len(tasks) < 3:
+        tasks = points([(parse_line(l), _plain(l)) for l in md.split("\n")])
+    if len(tasks) < 2:
         return first, second
     counts = {}
     for t in tasks:
         lab = label_of(t)
         if lab:
             counts[lab] = counts.get(lab, 0) + 1
-    names = [n.capitalize() for n in sorted(counts, key=lambda n: -counts[n])[:3]]
-    if not names:
-        return key_words(tasks[0]) + " · " + key_words(tasks[1]), first
-    if len(names) == 1:
-        return names[0] + ": " + key_words(tasks[0]), first
-    return ", ".join(names[:-1]) + " & " + names[-1], first
+    by = sorted(counts, key=lambda n: -counts[n])
+    if not by:
+        return first, second
+    by = by[:1] if counts[by[0]] * 10 >= sum(counts.values()) * 7 else by[:3]
+    names = [topics.title(n) for n in by]
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " & " + names[-1], first

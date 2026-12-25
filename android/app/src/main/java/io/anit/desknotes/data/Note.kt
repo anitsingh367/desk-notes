@@ -15,6 +15,10 @@ data class Note(
     val pinned: Boolean = false,      // floating on screen (Android only)
     val pinX: Int = -1,
     val pinY: Int = -1,
+    val topic: String = "",           // what it collects, e.g. SHOPPING ("" = nothing special)
+    val title: String = "",           // a name you gave it ("" = made from topic or text)
+    val rank: Long = 0,               // place in the list, higher = nearer the top (0 = by age)
+    val inbox: Boolean = false,       // just written: to be sorted once it is closed
     val extra: JSONObject = JSONObject(), // desktop-only fields, kept untouched
 ) {
     fun toJson(): JSONObject {
@@ -26,24 +30,31 @@ data class Note(
         o.put("section", section)
         o.put("created", created / 1000.0)
         o.put("updated", updated)
+        if (topic.isNotEmpty()) o.put("topic", topic)
+        if (title.isNotEmpty()) o.put("title", title)
+        if (rank != 0L) o.put("rank", rank)
+        if (inbox) o.put("inbox", true)
         o.put("android_pinned", pinned)
         o.put("android_pin_x", pinX)
         o.put("android_pin_y", pinY)
         return o
     }
 
-    /** (title, line under it), made from what is still open; see Brief.title.
-     *  The AI writer's title is used when there is one. */
+    /** (header, line under it): your own name for it, its topic, or what the
+     *  points are about; see Brief.title. */
     val heads: Pair<String, String> get() {
-        val made = Brief.title(text, TaskAI::labelOf)
-        return Writer.titleFor(this)?.let { it to made.second } ?: made
+        if (title.isNotBlank()) return title.trim() to Brief.firstOpen(text)
+        if (topic.isNotEmpty()) return Topics.title(topic) to Brief.firstOpen(text)
+        return Brief.title(text, TaskAI::labelOf)
     }
-    val title: String get() = heads.first
+    val header: String get() = heads.first
+    /** Where it stands in the list. */
+    val order: Long get() = if (rank != 0L) rank else created * 1000
 
     companion object {
         private val OWN = setOf(
             "id", "text", "format", "color", "section", "created", "updated",
-            "android_pinned", "android_pin_x", "android_pin_y",
+            "android_pinned", "android_pin_x", "android_pin_y", "topic", "title", "rank", "inbox",
         )
 
         fun fromJson(o: JSONObject): Note {
@@ -62,6 +73,10 @@ data class Note(
                 pinned = o.optBoolean("android_pinned", false),
                 pinX = o.optInt("android_pin_x", -1),
                 pinY = o.optInt("android_pin_y", -1),
+                topic = o.optString("topic", ""),
+                title = o.optString("title", ""),
+                rank = o.optLong("rank", 0),
+                inbox = o.optBoolean("inbox", false),
                 extra = extra,
             )
         }

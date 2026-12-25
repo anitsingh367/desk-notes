@@ -53,17 +53,21 @@ object NotesStore {
                 file.copyTo(File(appContext.filesDir, "notes.broken-${System.currentTimeMillis()}.json"), true)
             }
         }
-        _notes.value = list
+        put(list)
         _collapsed.value = readCollapsed()
         _doneOpen.value = readSet("done_open")
         loaded = true
     }
 
+    /** The list always stands in order: newest activity, or your own order, first. */
+    private fun put(list: List<Note>) { _notes.value = list.sortedByDescending { it.order } }
+
     fun get(id: String): Note? = _notes.value.firstOrNull { it.id == id }
 
     fun create(section: String = "work", color: String = "yellow", text: String = ""): Note {
-        val note = Note(section = section, color = color, text = text)
-        _notes.value = _notes.value + note
+        // rank: on top until something else changes; inbox: sorted when you close it
+        val note = Note(section = section, color = color, text = text, rank = System.currentTimeMillis() * 1000, inbox = Organizer.on)
+        put(_notes.value + note)
         changed()
         onEdited?.invoke()
         return note
@@ -71,13 +75,56 @@ object NotesStore {
 
     fun update(id: String, change: (Note) -> Note) {
         var hit = false
-        _notes.value = _notes.value.map {
+        put(_notes.value.map {
             if (it.id == id) { hit = true; change(it).copy(updated = System.currentTimeMillis()) } else it
-        }
+        })
         if (hit) { changed(); onEdited?.invoke() }
     }
 
     fun setText(id: String, text: String) = update(id) { it.copy(text = text) }
+
+    /** You just worked on it: up it goes. */
+    fun toTop(id: String) = update(id) { it.copy(rank = System.currentTimeMillis() * 1000) }
+
+    /** You dragged [moved] to its place in [ids] (one section, top to bottom). */
+    fun arrange(ids: List<String>, moved: String) {
+        val i = ids.indexOf(moved)
+        if (i < 0) return
+        val above = ids.getOrNull(i - 1)?.let { get(it)?.order }
+        val below = ids.getOrNull(i + 1)?.let { get(it)?.order }
+        val rank = when {
+            above == null -> maxOf(System.currentTimeMillis() * 1000, (below ?: 0) + 1000)
+            below == null -> above - 1000
+            else -> below + (above - below) / 2
+        }
+        if ((above == null || rank < above) && (below == null || rank > below)) { update(moved) { it.copy(rank = rank) }; return }
+        // no room between the two: number the whole section again
+        val top = System.currentTimeMillis() * 1000
+        apply(ids.mapIndexedNotNull { k, id -> get(id)?.copy(rank = top - k * 1000L) }, emptyList())
+    }
+
+    /** Several notes changed (or were added or removed) together. */
+    fun apply(changed: List<Note>, removed: List<String>) {
+        val now = System.currentTimeMillis()
+        val new = changed.associate { it.id to it.copy(updated = now) }
+        val gone = _notes.value.filter { it.id in removed }
+        val known = _notes.value.map { it.id }.toSet()
+        put(_notes.value.filter { it.id !in removed }.map { new[it.id] ?: it } + new.values.filter { it.id !in known })
+        changed()
+        gone.forEach { onDeleted?.invoke(it) }
+        onEdited?.invoke()
+    }
+
+    /** Moves one point to the note for [topic] (made if there is none). */
+    fun movePoint(id: String, line: Int, topic: String) {
+        val from = get(id) ?: return
+        val (rest, block) = Organize.take(from.text, line) ?: return
+        val to = Organize.home(_notes.value.filter { it.id != id }, from.section, topic)
+            ?: Note(section = from.section, color = from.color, topic = topic)
+        val changed = to.copy(text = Organize.add(to.text, listOf(block)), rank = System.currentTimeMillis() * 1000)
+        if (rest.isBlank() && !from.pinned) apply(listOf(changed), listOf(id))
+        else apply(listOf(changed, from.copy(text = rest)), emptyList())
+    }
 
     fun toggleCheck(id: String, line: Int) = update(id) {
         // a finished point moves up to the other finished ones
@@ -93,12 +140,14 @@ object NotesStore {
 
     /** A note changed (or appeared) on another device. Keeps this phone's
      *  own settings such as pinning. */
-    fun applyRemote(id: String, text: String, color: String, section: String, created: Long, updated: Long): Note {
+    fun applyRemote(id: String, text: String, color: String, section: String, created: Long, updated: Long,
+                    topic: String, title: String, rank: Long, inbox: Boolean): Note {
         val old = get(id)
         val note = (old ?: Note(id = id)).copy(
             text = text, color = color, section = section, created = created, updated = updated,
+            topic = topic, title = title, rank = rank, inbox = inbox,
         )
-        _notes.value = if (old == null) _notes.value + note else _notes.value.map { if (it.id == id) note else it }
+        put(if (old == null) _notes.value + note else _notes.value.map { if (it.id == id) note else it })
         changed()
         return note
     }

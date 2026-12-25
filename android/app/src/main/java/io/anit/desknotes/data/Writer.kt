@@ -26,7 +26,7 @@ import java.io.File
 import java.security.MessageDigest
 
 /**
- * The optional AI writer: note titles and a short brief of what is done.
+ * The optional AI writer: a short brief of what is done in a note.
  *
  * It works only after you change a note or open the app or the drawer, and
  * only for text it hasn't written yet. Answers are kept, so the model is
@@ -61,8 +61,6 @@ object Writer {
     /** Goes up when something new is written, so screens redraw. */
     val version: StateFlow<Int> = _version
 
-    private class Title(val points: Set<String>, val text: String)
-    @Volatile private var titles: Map<String, Title> = emptyMap()
     @Volatile private var done: Map<String, Wording.Done> = emptyMap()
 
     // Not in backups: it is big and can be downloaded again.
@@ -85,15 +83,6 @@ object Writer {
     }
 
     // ----------------------------------------------------------- for screens --
-    /** The written title, if there is one that still fits the note. */
-    fun titleFor(note: Note): String? {
-        if (!::app.isInitialized || !usable) return null
-        val t = titles[note.id] ?: return null
-        if (t.text.isEmpty()) return null
-        val points = Wording.titleTasks(note.text) ?: return null
-        return t.text.takeIf { Wording.fits(t.points, points) }
-    }
-
     fun briefFor(text: String): String? =
         if (!::app.isInitialized || !usable) null else Wording.brief(text) { done[it] }
 
@@ -116,17 +105,8 @@ object Writer {
         }
     }
 
-    private class Work(val note: String, val title: Boolean, val items: List<String>)
-
-    private fun missing(): List<Work> = NotesStore.notes.value.sortedByDescending { it.updated }.flatMap { n ->
-        val out = mutableListOf<Work>()
-        Wording.titleTasks(n.text)?.let { t ->
-            val old = titles[n.id]
-            if (old == null || Wording.stale(old.points, t)) out += Work(n.id, true, t)
-        }
-        Wording.doneGroups(n.text).filter { Wording.groupKey(it) !in done }.forEach { out += Work(n.id, false, it) }
-        out
-    }
+    private fun missing(): List<List<String>> = NotesStore.notes.value.sortedByDescending { it.updated }
+        .flatMap { Wording.doneGroups(it.text) }.distinctBy { Wording.groupKey(it) }.filter { Wording.groupKey(it) !in done }
 
     private suspend fun write() {
         if (!usable || fails >= 2) return
@@ -139,15 +119,13 @@ object Writer {
 
         _state.value = _state.value.copy(writing = true, problem = "")
         val jobs = JSONArray()
-        work.forEach { jobs.put(JSONObject().put("kind", if (it.title) "title" else "done").put("items", JSONArray(it.items))) }
+        work.forEach { jobs.put(JSONObject().put("items", JSONArray(it))) }
         var got = 0
         val end = Ai.ask(app, AiService.WRITE, Bundle().apply {
             putString("jobs", jobs.toString()); putString("model", model.path)
         }) { r ->
-            val w = work[r.getInt("job")]
             val text = r.getString("text").orEmpty()
-            if (w.title) titles = titles + (w.note to Title(w.items.map { it.lowercase() }.toSet(), text))
-            else done = done + (Wording.groupKey(w.items) to Wording.Done(text, r.getStringArrayList("also").orEmpty()))
+            done = done + (Wording.groupKey(work[r.getInt("job")]) to Wording.Done(text, r.getStringArrayList("also").orEmpty()))
             got++
             _version.value++
         }
@@ -155,10 +133,7 @@ object Writer {
             fails++
             Log.w("Writer", "stopped after $got of ${work.size}")
             // skip the one it stopped on, so it isn't tried for ever
-            work.getOrNull(got)?.let { w ->
-                if (w.title) titles = titles + (w.note to Title(w.items.map { it.lowercase() }.toSet(), ""))
-                else done = done + (Wording.groupKey(w.items) to Wording.Done("", w.items))
-            }
+            work.getOrNull(got)?.let { done = done + (Wording.groupKey(it) to Wording.Done("", it)) }
         } else {
             fails = 0
             prefs.edit().putLong("ms", end.getLong("ms")).putInt("mb", end.getInt("mb")).apply()
@@ -183,9 +158,6 @@ object Writer {
         if (!store.exists()) return@runCatching
         val o = JSONObject(store.readText())
         fun strings(a: JSONArray) = (0 until a.length()).map { a.getString(it) }
-        o.getJSONObject("titles").let { t ->
-            titles = t.keys().asSequence().associateWith { k -> t.getJSONObject(k).let { Title(strings(it.getJSONArray("points")).toSet(), it.getString("text")) } }
-        }
         o.getJSONObject("done").let { d ->
             done = d.keys().asSequence().associateWith { k -> d.getJSONObject(k).let { Wording.Done(it.getString("text"), strings(it.getJSONArray("also"))) } }
         }
@@ -194,14 +166,11 @@ object Writer {
     /** Keeps only what belongs to notes that still exist. */
     private fun save() = runCatching {
         val notes = NotesStore.notes.value
-        val ids = notes.map { it.id }.toSet()
         val keys = notes.flatMap { n -> Wording.doneGroups(n.text).map { Wording.groupKey(it) } }.toSet()
-        titles = titles.filterKeys { it in ids }
         done = done.filterKeys { it in keys }
-        val t = JSONObject(); val d = JSONObject()
-        titles.forEach { (k, v) -> t.put(k, JSONObject().put("points", JSONArray(v.points.toList())).put("text", v.text)) }
+        val d = JSONObject()
         done.forEach { (k, v) -> d.put(k, JSONObject().put("text", v.text).put("also", JSONArray(v.also))) }
-        store.writeText(JSONObject().put("titles", t).put("done", d).toString())
+        store.writeText(JSONObject().put("done", d).toString())
     }
 
     // -------------------------------------------------------- the model file --
@@ -281,7 +250,7 @@ object Writer {
         scope.launch {
             lock.withLock {
                 model.delete(); store.delete(); File(app.cacheDir, "ai").deleteRecursively()
-                titles = emptyMap(); done = emptyMap()
+                done = emptyMap()
                 prefs.edit().remove("ms").remove("mb").apply()
                 _state.value = State(on = _state.value.on)
                 redraw()

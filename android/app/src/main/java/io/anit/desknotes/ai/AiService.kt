@@ -18,7 +18,6 @@ import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.SamplerConfig
-import com.google.mediapipe.tasks.components.containers.Embedding
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.text.textembedder.TextEmbedder
 import io.anit.desknotes.data.Wording
@@ -69,25 +68,39 @@ class AiService : Service() {
         val tasks = b.getStringArrayList("tasks")!!
         val texts = b.getStringArrayList("example_texts")!!
         val labels = b.getStringArrayList("example_labels")!!
-        val min = b.getFloat("min")
+        val names = b.getStringArrayList("names")!!
         val model = TextEmbedder.createFromOptions(
             this,
             TextEmbedder.TextEmbedderOptions.builder()
                 .setBaseOptions(BaseOptions.builder().setModelAssetPath("sentence_encoder.tflite").build())
+                .setL2Normalize(true)
                 .build()
         )
-        fun embed(s: String): Embedding = model.embed(s).embeddingResult().embeddings().first()
-        val examples = texts.map { embed(it) }
-        val out = tasks.map { t ->
-            val v = embed(t)
-            var best = ""; var score = min
-            examples.forEachIndexed { i, e ->
-                val s = TextEmbedder.cosineSimilarity(v, e).toFloat()
-                if (s > score) { score = s; best = labels[i] }
+        fun embed(s: String): FloatArray = model.embed(s).embeddingResult().embeddings().first().floatEmbedding()
+        // The examples stay the same, so what the model makes of them is kept.
+        val kept = File(cacheDir, "examples.json")
+        val known = runCatching { JSONObject(kept.readText()) }.getOrDefault(JSONObject())
+        var new = false
+        val examples = texts.map { t ->
+            known.optJSONArray(t)?.let { a -> FloatArray(a.length()) { a.getDouble(it).toFloat() } } ?: embed(t).also { v ->
+                known.put(t, JSONArray(v.map { it.toDouble() })); new = true
             }
-            best
         }
-        send(DONE, Bundle().apply { putStringArrayList("labels", ArrayList(out)); putInt("mb", peakMb()) })
+        if (new) runCatching { kept.writeText(JSONObject().apply { texts.forEach { put(it, known.get(it)) } }.toString()) }
+        val out = FloatArray(tasks.size * names.size)
+        tasks.forEachIndexed { t, task ->
+            val v = embed(task)
+            val best = Array(names.size) { FloatArray(2) { -1f } }
+            examples.forEachIndexed { i, e ->
+                var s = 0f
+                for (k in v.indices) s += v[k] * e[k]
+                val c = names.indexOf(labels[i])
+                if (c >= 0) { if (s > best[c][0]) { best[c][1] = best[c][0]; best[c][0] = s } else if (s > best[c][1]) best[c][1] = s }
+            }
+            // the closest example, steadied by the second closest
+            for (c in names.indices) out[t * names.size + c] = best[c][0] * 0.6f + (best[c][0] + best[c][1]) / 2 * 0.4f
+        }
+        send(DONE, Bundle().apply { putFloatArray("close", out); putInt("mb", peakMb()) })
     }
 
     // -------------------------------------------------------------- writing --
@@ -106,13 +119,9 @@ class AiService : Service() {
             val job = jobs.getJSONObject(i)
             val items = job.getJSONArray("items").let { a -> (0 until a.length()).map { a.getString(it) } }
             val r = Bundle().apply { putInt("job", i) }
-            if (job.getString("kind") == "title") {
-                r.putString("text", Wording.tidyTitle(ask(engine, Wording.TITLE_ASK, Wording.TITLE_SHOW, items, 16)))
-            } else {
-                val d = done(engine, items)
-                r.putString("text", d.text)
-                r.putStringArrayList("also", ArrayList(d.also))
-            }
+            val d = done(engine, items)
+            r.putString("text", d.text)
+            r.putStringArrayList("also", ArrayList(d.also))
             send(PART, r)
         }
         send(DONE, Bundle().apply {

@@ -181,10 +181,13 @@ fun NDialog(
 
 /** A task's label (CALL, BUY...). Tap to change it; the app learns from that. */
 @Composable
-fun TaskLabel(taskText: String, small: Boolean = false) {
+fun TaskLabel(taskText: String, small: Boolean = false, note: io.anit.desknotes.data.Note? = null, line: Int = -1) {
     val n = LocalN.current
     val labels by io.anit.desknotes.data.TaskAI.labels.collectAsState()
-    val cur = labels[io.anit.desknotes.data.TaskAI.key(taskText)] ?: return
+    val topic = note?.topic.orEmpty()
+    // in a topic note the header already says it: only shown (to change it) in the open note
+    val cur = topic.ifEmpty { labels[io.anit.desknotes.data.TaskAI.key(taskText)] ?: return }
+    if (topic.isNotEmpty() && small) return
     var menu by remember { mutableStateOf(false) }
     Box {
         Box(
@@ -196,10 +199,17 @@ fun TaskLabel(taskText: String, small: Boolean = false) {
             Text(if (cur.isEmpty()) "+" else cur, style = label(n.secondary, if (small) 9 else 10))
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = n.surface) {
-            (io.anit.desknotes.data.TaskAI.CATEGORIES.keys + "").forEach { c ->
+            (io.anit.desknotes.data.TaskAI.CATEGORIES + if (topic.isEmpty()) "" else io.anit.desknotes.data.Topics.OTHER).forEach { c ->
                 DropdownMenuItem(
                     text = { Text(if (c.isEmpty()) "NO LABEL" else c, style = label(if (c == cur) n.display else n.secondary, 13)) },
-                    onClick = { menu = false; io.anit.desknotes.data.TaskAI.correct(taskText, c) },
+                    onClick = {
+                        menu = false
+                        if (c != cur) {
+                            if (c != io.anit.desknotes.data.Topics.OTHER) io.anit.desknotes.data.TaskAI.correct(taskText, c)
+                            // in a topic note the point moves to where you say it belongs
+                            if (note != null && topic.isNotEmpty()) io.anit.desknotes.data.NotesStore.movePoint(note.id, line, c)
+                        }
+                    },
                 )
             }
         }

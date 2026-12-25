@@ -1,8 +1,8 @@
 """
 Cloud sync for Desk Notes (Supabase).
 
-Only the shared parts of a note travel: its text, colour, section and
-creation time. Window places and sizes stay on each device.
+Only the shared parts of a note travel: its text, colour, section, topic,
+name, place in the list and creation time. Window places and sizes stay on each device.
 
 Rules:
   * Every note has "updated" (milliseconds) = when its content last changed.
@@ -30,6 +30,8 @@ SUPABASE_KEY = "sb_publishable_Lp9T_szMXq1vcgunu6A7nQ_rhvpKC3Y"
 INTERVAL = 8  # seconds between syncs while signed in
 
 SHARED = ("text", "color", "section", "created")
+# topic, own name, place in the list, waiting to be sorted: only sent when set
+EXTRA = {"topic": str, "title": str, "rank": int, "inbox": bool}
 
 
 def now_ms():
@@ -37,12 +39,14 @@ def now_ms():
 
 
 def shared_of(note):
-    return {
+    d = {
         "text": note.get("text", ""),
         "color": note.get("color", "yellow"),
         "section": note.get("section", "work"),
         "created": float(note.get("created") or 0),
     }
+    d.update({k: kind(note[k]) for k, kind in EXTRA.items() if note.get(k)})
+    return d
 
 
 def fingerprint(note):
@@ -231,7 +235,7 @@ class Sync:
             if not n.get("text") and nid not in synced:
                 continue  # brand-new empty note: wait until it has text
             push.append({"id": nid, "updated": int(n.get("updated") or now_ms()),
-                         "deleted": False, "data": shared_of(n), "_fp": fp})
+                         "deleted": False, "data": dict(shared_of(n), v=2), "_fp": fp})
         for nid, when in self.state["deletes"].items():
             push.append({"id": nid, "updated": int(when), "deleted": True,
                          "data": {}, "_fp": None})
@@ -365,6 +369,12 @@ class Sync:
                     if k in data:
                         n[k] = data[k]
                 n["format"] = "md"
+            if "v" in data:      # an older app leaves these out: then keep ours
+                for k in EXTRA:
+                    if data.get(k):
+                        n[k] = data[k]
+                    else:
+                        n.pop(k, None)
             n["updated"] = row["updated"]
             synced[nid] = fingerprint(n)
             self.store.remote_updated(nid)

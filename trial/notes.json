@@ -1,0 +1,44 @@
+{
+ "version": 3,
+ "ui": {
+  "collapsed": []
+ },
+ "notes": [
+  {
+   "id": "mix",
+   "text": "- ~~Wash the car~~\n- ~~Paid the gas bill~~\n- ~~Email professor Lund~~\n- Finish the chapter on yeast\n- Oskar still owes me 40\n- Plan spending for the month\n- Practice answers for the chef interview\n  - why this kitchen\n    - and salary\n- New menu cards for the bakery shop\n- Why did the last clip get few views\n- Blue one or red one",
+   "format": "md",
+   "color": "yellow",
+   "section": "personal",
+   "created": 1798225581.5002692,
+   "updated": 1798225581500
+  },
+  {
+   "id": "list",
+   "text": "- [x] Buy flour\n- [x] Buy 1kg butter\n- [ ] Buy a rolling pin\n- [ ] oat milk and two lemons",
+   "format": "md",
+   "color": "yellow",
+   "section": "personal",
+   "created": 1798225481.5002692,
+   "updated": 1798225481500
+  },
+  {
+   "id": "trip",
+   "text": "# Lisbon trip\n- Book the hotel",
+   "format": "md",
+   "color": "yellow",
+   "section": "personal",
+   "created": 1798225381.5002692,
+   "updated": 1798225381500
+  },
+  {
+   "id": "bake",
+   "text": "- Raise prices of the sourdough\n- Call the flour supplier\n- Get more clients",
+   "format": "md",
+   "color": "yellow",
+   "section": "work",
+   "created": 1798225281.5002692,
+   "updated": 1798225281500
+  }
+ ]
+}

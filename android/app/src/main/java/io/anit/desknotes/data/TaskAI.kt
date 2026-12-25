@@ -28,36 +28,8 @@ import org.json.JSONObject
  * own short-lived process (AiService), so it only uses memory for a moment.
  */
 object TaskAI {
-    /** label -> example tasks (what the label is about). */
-    val CATEGORIES: Map<String, List<String>> = linkedMapOf(
-        "CAREER" to listOf("apply for jobs", "update my resume", "prepare for the interview", "reply to the recruiter",
-            "improve my linkedin profile", "follow up on the job application", "salary negotiation"),
-        "BUSINESS" to listOf("SEO for the boutique", "get more clients for the store", "update the shopify website",
-            "check customer orders", "reply to customer reviews", "marketing plan for the shop", "new stock photos"),
-        "CONTENT" to listOf("make instagram reels", "edit the youtube video", "post on instagram", "write the video script",
-            "record a new video", "design the thumbnail", "plan next week's posts"),
-        "STUDY" to listOf("read a book", "college admission", "apply for the course", "learn machine learning",
-            "watch the lecture", "study for the exam", "ask about the next intake"),
-        "MONEY" to listOf("pay the electricity bill", "insurance claim", "bank transfer", "file taxes",
-            "refund is stuck", "pay the rent", "check the credit card statement"),
-        "PEOPLE" to listOf("call mom", "email the client", "talk to the representative", "message my friend",
-            "meet the consultant", "reply to his messages", "catch up with the team"),
-        "HOME" to listOf("buy groceries", "clean the room", "fix the tap", "pick up the laundry",
-            "cook dinner", "book train tickets", "get the bike serviced"),
-    )
-
-    /** Clear words, checked before the model (first match wins: topic before action). */
-    private val KEYWORDS = linkedMapOf(
-        "CONTENT" to listOf("reel", "reels", "video", "videos", "youtube", "instagram", "insta", "thumbnail", "script", "post"),
-        "BUSINESS" to listOf("seo", "shopify", "boutique", "client", "clients", "customer", "customers", "store", "shop"),
-        "CAREER" to listOf("job", "jobs", "resume", "cv", "interview", "recruiter", "linkedin", "naukri"),
-        "STUDY" to listOf("read", "study", "learn", "course", "college", "exam", "lecture", "book"),
-        "MONEY" to listOf("pay", "bill", "bills", "insurance", "bank", "refund", "tax", "taxes", "rent", "emi", "transfer"),
-        "PEOPLE" to listOf("call", "email", "mail", "message", "text", "whatsapp", "talk", "meet", "meeting", "reply", "ring"),
-        "HOME" to listOf("buy", "groceries", "grocery", "clean", "laundry", "cook", "repair"),
-    )
-
-    private const val MIN_SCORE = 0.35f   // below this, no label
+    /** The labels there are: the topics of the guide (see Topics). */
+    val CATEGORIES: List<String> get() = Topics.names
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
@@ -79,25 +51,32 @@ object TaskAI {
 
     fun key(text: String) = text.trim().lowercase().replace(Regex("\\s+"), " ")
 
-    /** The label to show for a task: the known one, else a quick guess from
-     *  clear words (the model may still be starting). */
+    /** The label to show for a task: the known one, else what clear words say
+     *  (the model may still be starting). */
     fun labelOf(text: String): String {
         val k = key(text)
         _labels.value[k]?.let { return it }
         if (::prefs.isInitialized) corrections()[k]?.let { return it }
-        return byWords(text)
+        return Topics.pick(Topics.score(text), Topics.CLEAR)
     }
 
-    private fun byWords(text: String): String {
-        val words = key(text).replace(Regex("[^a-z0-9 ]"), " ").split(" ").filter { it.isNotEmpty() }.toSet()
-        return KEYWORDS.entries.firstOrNull { (_, keys) -> keys.any { it in words } }?.key ?: ""
-    }
+    /** Where a point belongs when sorting; "" = not sure. */
+    fun topicOf(text: String): String = _labels.value[key(text)] ?: Topics.pick(Topics.score(text))
+
+    fun knows(texts: List<String>) = texts.all { key(it) in _labels.value }
+
+    /** Works out these points now and waits for it. */
+    suspend fun know(texts: List<String>) = kotlinx.coroutines.withContext(scope.coroutineContext) { work.withLock { labelNew(texts) } }
 
     fun init(context: Context) {
         if (::prefs.isInitialized) return
         app = context.applicationContext
         prefs = app.getSharedPreferences("task_ai", Context.MODE_PRIVATE)
-        val kept = JSONObject(prefs.getString("labels", "{}")!!)
+        Topics.load(app.assets.open("topics.txt").bufferedReader().use { it.readText() })
+        // another guide than last time: work the labels out again
+        val guide = Topics.examples.hashCode()
+        val kept = JSONObject(if (prefs.getInt("guide", 0) == guide) prefs.getString("labels", "{}")!! else "{}")
+        prefs.edit().putInt("guide", guide).apply()
         _labels.value = kept.keys().asSequence().associateWith { kept.getString(it) }
             .filterValues { it.isEmpty() || it in CATEGORIES } + corrections()
         request(NotesStore.notes.value)
@@ -113,42 +92,59 @@ object TaskAI {
         }
     }
 
-    private suspend fun labelNew() {
-        val tasks = NotesStore.notes.value.flatMap { n -> Markdown.lines(n.text).filter { isTask(it) } }
-            .map { it.plain }.distinctBy { key(it) }
+    private suspend fun labelNew(more: List<String> = emptyList()) {
         val fixed = corrections()
+        val known = _labels.value
+        val add = mutableMapOf<String, String>()
+        val settled = mutableSetOf<String>()       // nothing to work out for these
+        val tasks = mutableListOf<String>()
+        for (n in NotesStore.notes.value) for (l in Markdown.lines(n.text)) if (isTask(l)) {
+            val k = key(l.plain)
+            tasks += l.plain
+            // in a topic note every point has that topic
+            val sure = fixed[k] ?: n.topic.ifEmpty { null } ?: continue
+            settled += k
+            if (known[k] != sure) add[k] = sure
+        }
         val all = again
         again = false
-        val add = mutableMapOf<String, String>()
-        val ask = mutableListOf<String>()
-        for (t in tasks) {
+        val learned = Topics.learned(fixed)
+        val ask = mutableListOf<Pair<String, DoubleArray>>()
+        for (t in (tasks + more).distinctBy { key(it) }) {
             val k = key(t)
-            if (if (all) k in fixed else k in _labels.value) continue
-            val quick = fixed[k] ?: byWords(t).ifEmpty { null }
-            if (quick != null) add[k] = quick else ask += t
+            if (k in settled || (!all && k in known)) continue
+            fixed[k]?.let { add[k] = it }
+            if (k in fixed) continue
+            val score = Topics.score(t, learned)
+            val clear = Topics.pick(score, Topics.CLEAR)
+            if (clear.isNotEmpty()) add[k] = clear else ask += t to score
         }
-        publish(add, tasks)
-        if (ask.isEmpty() || fails >= 3) return
-        val examples = CATEGORIES.flatMap { (l, list) -> list.map { it to l } } +
+        publish(add, tasks + more)
+        if (ask.isEmpty()) return
+        // by meaning: compared with the guide's examples and with your own picks
+        val examples = Topics.examples.flatMap { (l, list) -> list.map { it to l } } +
             fixed.filterValues { it.isNotEmpty() }.map { it.key to it.value }
-        val r = Ai.ask(app, AiService.LABEL, Bundle().apply {
-            putStringArrayList("tasks", ArrayList(ask.map { it.take(300) }))
+        val r = if (fails >= 3) null else Ai.ask(app, AiService.LABEL, Bundle().apply {
+            putStringArrayList("tasks", ArrayList(ask.map { it.first.take(300) }))
             putStringArrayList("example_texts", ArrayList(examples.map { it.first }))
             putStringArrayList("example_labels", ArrayList(examples.map { it.second }))
-            putFloat("min", MIN_SCORE)
+            putStringArrayList("names", ArrayList(Topics.names))
         })
-        val got = r?.getStringArrayList("labels")
-        if (got == null || got.size != ask.size) { fails++; return }
-        fails = 0
-        // a label picked by hand meanwhile stays
-        publish(ask.indices.associate { key(ask[it]) to got[it] }.filterKeys { it !in corrections() }, tasks)
+        val n = Topics.names.size
+        val close = r?.getFloatArray("close")?.takeIf { it.size == ask.size * n }
+        if (close == null) fails++ else fails = 0
+        // without the AI (it failed) the words decide alone
+        publish(ask.withIndex().associate { (i, a) ->
+            key(a.first) to Topics.pick(if (close == null) a.second else Topics.withMeaning(a.second, close.copyOfRange(i * n, (i + 1) * n)))
+        }.filterKeys { it !in corrections() }, tasks + more)
     }
 
     private fun publish(add: Map<String, String>, tasks: List<String>) {
         if (add.isEmpty()) return
         _labels.value = _labels.value + add
         val now = tasks.map { key(it) }.toSet()
-        prefs.edit().putString("labels", JSONObject(_labels.value.filterKeys { it in now }).toString()).apply()
+        _labels.value = _labels.value.filterKeys { it in now || it in corrections() }
+        prefs.edit().putString("labels", JSONObject(_labels.value).toString()).apply()
         Sync.kick()   // the computer shows the same labels
     }
 

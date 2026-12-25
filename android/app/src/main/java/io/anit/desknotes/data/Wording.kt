@@ -9,13 +9,6 @@ package io.anit.desknotes.data
 object Wording {
     const val PER_JOB = 3            // finished points per question: short lists come out best
 
-    const val TITLE_ASK = "You name to-do lists. Reply with one short title of 2 to 4 words that covers the whole list. No commas, no quotes."
-    val TITLE_SHOW = listOf(
-        "- Water the plants\n- Trim the hedge\n- Buy fertiliser" to "Garden care",
-        "- Book flights to Goa\n- Reserve the hotel\n- Pack sunscreen" to "Goa trip planning",
-        "- Email Sara the report\n- Fix the printer\n- Order a birthday cake" to "Office and errands",
-        "- Paint the bedroom\n- Call the plumber\n- Order curtains" to "Home repairs",
-    )
     const val DONE_ASK = "You report finished tasks. Rewrite the list as one or two short sentences in past tense. Mention every task. Use only words from the list."
     val DONE_SHOW = listOf(
         "- Water the plants\n- Trim the hedge\n- Buy fertiliser" to "Watered the plants, trimmed the hedge and bought fertiliser.",
@@ -74,24 +67,7 @@ object Wording {
         return if (t.isEmpty() || t.last() in ".!?") t else "$t."
     }
 
-    /** The title cleaned up, or "" when it isn't usable. */
-    fun tidyTitle(s: String): String {
-        val t = s.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().trim().trim('"', '.', '*', ' ')
-        val n = all(t).size
-        if (n !in 1..5 || t.length > 36 || ',' in t || ':' in t) return ""
-        if (all(t).all { it in GENERIC }) return ""
-        return t.replaceFirstChar { it.uppercase() }
-    }
-    private val GENERIC = set("tasks task completed list to do title my the untitled note notes todo and")
-
     // ---------------------------------------------------------- what to ask --
-    /** The points a title should be made from; null when the note already has
-     *  its own title, is too short, or isn't in English. */
-    fun titleTasks(text: String): List<String>? {
-        val t = Brief.titleTasks(text) ?: return null
-        return if (t.count { english(it) } * 3 < t.size * 2) null else t.filter { english(it) }.take(16)
-    }
-
     private fun donePoints(text: String): List<String> {
         val raw = text.split("\n")
         return Brief.finished(text).entries.map { Markdown.parseLine(raw[it]).plain.trim() }.filter { it.isNotEmpty() }
@@ -116,14 +92,5 @@ object Wording {
         if (said.isEmpty()) return null
         also += donePoints(text).filter { !english(it) }
         return said.joinToString(" ") + if (also.isEmpty()) "" else " Also done: " + also.joinToString("; ") { it.take(60) } + "."
-    }
-
-    /** Is a title written for [old] points still right for [now]? */
-    fun fits(old: Set<String>, now: List<String>) = overlap(old, now) >= 0.5
-    /** ...or has the note moved on enough to write a new one? */
-    fun stale(old: Set<String>, now: List<String>) = overlap(old, now) < 0.7
-    private fun overlap(old: Set<String>, now: List<String>): Double {
-        val n = now.map { it.lowercase() }.toSet()
-        return n.count { it in old }.toDouble() / maxOf(old.size, n.size, 1)
     }
 }

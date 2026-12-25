@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.glance.appwidget.updateAll
 import io.anit.desknotes.data.NotesStore
+import io.anit.desknotes.data.Organizer
 import io.anit.desknotes.data.Sync
 import io.anit.desknotes.data.TaskAI
 import io.anit.desknotes.data.Writer
@@ -41,6 +42,7 @@ class DeskNotesApp : Application() {
         Writer.init(this)
         // Labels for tasks (CALL, BUY...), worked out on the phone.
         TaskAI.init(this)
+        Organizer.init(this)
         scope.launch { NotesStore.notes.collect { TaskAI.request(it) } }
     }
 }

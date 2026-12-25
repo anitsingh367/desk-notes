@@ -1,5 +1,5 @@
 """
-Task labels (CAREER, BUSINESS, ...) for the desktop app.
+Task labels (CAREER, BUSINESS, ...: the topics of topics.txt) for the desktop app.
 
 The phone works the labels out (with its small on-device model) and syncs
 them here, so both show the same. Order used here:
@@ -13,24 +13,10 @@ import json
 import os
 import re
 
+import topics
 from richtext import parse_line
 
-CATEGORIES = ["CAREER", "BUSINESS", "CONTENT", "STUDY", "MONEY", "PEOPLE", "HOME"]
-
-# first match wins: topic before action (same as the phone)
-KEYWORDS = [
-    ("CONTENT", ["reel", "reels", "video", "videos", "youtube", "instagram", "insta",
-                 "thumbnail", "script", "post"]),
-    ("BUSINESS", ["seo", "shopify", "boutique", "client", "clients", "customer",
-                  "customers", "store", "shop"]),
-    ("CAREER", ["job", "jobs", "resume", "cv", "interview", "recruiter", "linkedin", "naukri"]),
-    ("STUDY", ["read", "study", "learn", "course", "college", "exam", "lecture", "book"]),
-    ("MONEY", ["pay", "bill", "bills", "insurance", "bank", "refund", "tax", "taxes",
-               "rent", "emi", "transfer"]),
-    ("PEOPLE", ["call", "email", "mail", "message", "text", "whatsapp", "talk", "meet",
-                "meeting", "reply", "ring"]),
-    ("HOME", ["buy", "groceries", "grocery", "clean", "laundry", "cook", "repair"]),
-]
+CATEGORIES = topics.NAMES
 
 
 def key(text):
@@ -114,11 +100,7 @@ class Tags:
             return self.fixed[k]
         if k in self.synced:
             return self.synced[k]
-        words = set(re.sub(r"[^a-z0-9 ]", " ", k).split())
-        for label, keys in KEYWORDS:
-            if any(w in words for w in keys):
-                return label
-        return ""
+        return topics.pick(topics.score(text), topics.CLEAR)
 
     def correct(self, text, label):
         self.fixed[key(text)] = label

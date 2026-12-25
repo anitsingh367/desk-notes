@@ -189,30 +189,28 @@ object Brief {
         return open.ifEmpty { all.filter { it.plain.isNotBlank() } }
     }
 
-    /** The points a made-up title is about; null when the note has its own. */
-    fun titleTasks(text: String): List<String>? {
-        val rows = titleRows(text)
-        if (rows.isEmpty() || rows[0].kind == Markdown.Kind.PLAIN) return null
-        return rows.filter { it.kind != Markdown.Kind.PLAIN && it.level == 0 }.map { it.plain.trim() }.takeIf { it.size >= 3 }
-    }
+    /** The first point that is still open (or the first line). */
+    fun firstOpen(text: String): String = titleRows(text).firstOrNull()?.plain?.trim() ?: ""
 
-    /** (title, line under it). Your own first line wins when it is a heading
-     *  or plain text above a list; otherwise the title says what the open
-     *  points are about. */
+    /** (title, line under it) for a note without a topic. Your own first line
+     *  wins when it is a heading or plain text above a list. Otherwise the
+     *  title says what the points are about: one topic when most agree, or
+     *  the main ones. With few open points the finished ones count too. */
     fun title(text: String, labelOf: (String) -> String): Pair<String, String> {
         val rows = titleRows(text)
         if (rows.isEmpty()) return "Empty note" to ""
         val first = rows[0].plain.trim()
-        val tasks = rows.filter { it.kind != Markdown.Kind.PLAIN && it.level == 0 }.map { it.plain.trim() }
-        if (rows[0].kind == Markdown.Kind.PLAIN || tasks.size < 3) return first to (rows.getOrNull(1)?.plain?.trim() ?: "")
+        fun points(l: List<Markdown.Line>) = l.filter { it.kind != Markdown.Kind.PLAIN && it.level == 0 && it.plain.isNotBlank() }.map { it.plain.trim() }
+        if (rows[0].kind == Markdown.Kind.PLAIN) return first to (rows.getOrNull(1)?.plain?.trim() ?: "")
+        val open = points(rows)
+        val tasks = if (open.size < 3) points(Markdown.lines(text)) else open
+        if (tasks.size < 2) return first to (rows.getOrNull(1)?.plain?.trim() ?: "")
         val counts = linkedMapOf<String, Int>()
         for (t in tasks) labelOf(t).let { if (it.isNotEmpty()) counts[it] = (counts[it] ?: 0) + 1 }
-        val names = counts.entries.sortedBy { -it.value }.take(3)
-            .map { it.key.lowercase().replaceFirstChar { c -> c.uppercase() } }
-        return when (names.size) {
-            0 -> keyWords(tasks[0]) + " · " + keyWords(tasks[1])
-            1 -> names[0] + ": " + keyWords(tasks[0])
-            else -> names.dropLast(1).joinToString(", ") + " & " + names.last()
-        } to first
+        val by = counts.entries.sortedBy { -it.value }
+        if (by.isEmpty()) return first to (rows.getOrNull(1)?.plain?.trim() ?: "")
+        val known = by.sumOf { it.value }
+        val names = (if (by[0].value * 10 >= known * 7) by.take(1) else by.take(3)).map { Topics.title(it.key) }
+        return (if (names.size == 1) names[0] else names.dropLast(1).joinToString(", ") + " & " + names.last()) to first
     }
 }

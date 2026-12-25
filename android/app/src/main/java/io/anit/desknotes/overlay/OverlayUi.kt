@@ -82,11 +82,15 @@ fun DrawerPanel(
 ) {
     val n = LocalN.current
     val notes by NotesStore.notes.collectAsState()
-    var tab by remember { mutableStateOf("work") }
+    var tab by remember { mutableStateOf(if (notes.none { it.section == "work" } && notes.isNotEmpty()) "personal" else "work") }
     // The note being edited right here in the drawer (null = the list).
     var editing by remember { mutableStateOf(startEditing) }
     LaunchedEffect(editing) { onEditing(editing != null) }
     val onOpenNote: (String) -> Unit = { editing = it }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val dragScope = androidx.compose.runtime.rememberCoroutineScope()
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val reorder = remember { io.anit.desknotes.ui.Reorder(listState, dragScope, haptic) { ids, moved -> NotesStore.arrange(ids, moved) } }
     val shown = remember { MutableTransitionState(false).apply { targetState = true } }
     val none = remember { MutableInteractionSource() }
 
@@ -156,20 +160,23 @@ fun DrawerPanel(
                         ) { Text("$name $count", style = label(if (on) n.onDisplay else n.secondary)) }
                     }
                 }
-                LazyColumn(Modifier.weight(1f).padding(end = 10.dp)) {
-                    items(notes.filter { it.section == tab }, key = { it.id }) { note ->
+                val inTab = notes.filter { it.section == tab }
+                LazyColumn(state = listState, modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                    items(reorder.sorted(inTab) { it.id }, key = { it.id }) { note ->
                         // each note is its own tile, so it's clear where one ends
                         NoteCard(note, maxLines = 5, onOpen = { onOpenNote(note.id) }, trailing = {
                             NIconButton(NIcons.Pin, if (note.pinned) "Unpin from screen" else "Pin on screen",
                                 { onPin(note) }, tint = if (note.pinned) n.display else n.disabled, size = 18.dp)
                         },
-                            modifier = Modifier.padding(bottom = 10.dp).clip(RoundedCornerShape(16.dp))
+                            modifier = reorder.item(note.id, { inTab.map { it.id } }).padding(bottom = 10.dp).clip(RoundedCornerShape(16.dp))
                                 .background(n.surface).border(1.dp, n.border, RoundedCornerShape(16.dp)),
                             inner = PaddingValues(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 12.dp),
                         )
                     }
                 }
-                Text("SWIPE RIGHT TO CLOSE", style = label(n.disabled),
+                val sorting by io.anit.desknotes.data.Organizer.state.collectAsState()
+                if (sorting.working || sorting.message.isNotEmpty()) io.anit.desknotes.ui.SortedLine()
+                else Text("SWIPE RIGHT TO CLOSE", style = label(n.disabled),
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
             }
         }
@@ -185,7 +192,7 @@ fun NoteCard(
     val n = LocalN.current
     val labels by io.anit.desknotes.data.TaskAI.labels.collectAsState()
     val written by io.anit.desknotes.data.Writer.version.collectAsState()
-    val title = remember(note.text, labels, written) { note.title }
+    val title = remember(note, labels, written) { note.header }
     val doneOpen by NotesStore.doneOpen.collectAsState()
     val open = note.id in doneOpen
     val lines = Markdown.lines(note.text)
@@ -223,7 +230,7 @@ fun NoteCard(
                 if (l.kind != Markdown.Kind.PLAIN) Spacer(Modifier.width(4.dp))
                 Text(Markdown.styled(l, n.primary, n.disabled), fontFamily = Grotesk, fontSize = 14.sp, maxLines = 2,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (io.anit.desknotes.data.TaskAI.isTask(l)) io.anit.desknotes.ui.TaskLabel(l.plain, small = true)
+                if (io.anit.desknotes.data.TaskAI.isTask(l)) io.anit.desknotes.ui.TaskLabel(l.plain, small = true, note = note, line = i)
             }
         }
     }
@@ -272,7 +279,7 @@ fun PinnedNote(
         ) {
             val (done, total) = taskCount(note.text)
             if (total > done) Box(Modifier.size(8.dp).clip(CircleShape).background(n.red))
-            else Text(note.title.take(1).uppercase(), fontFamily = Mono, fontSize = 16.sp, color = n.display)
+            else Text(note.header.take(1).uppercase(), fontFamily = Mono, fontSize = 16.sp, color = n.display)
         }
         return
     }
