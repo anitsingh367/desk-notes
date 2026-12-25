@@ -32,8 +32,12 @@ data class Note(
         return o
     }
 
-    /** (title, line under it), made from what is still open; see Brief.title. */
-    val heads: Pair<String, String> get() = Brief.title(text, TaskAI::labelOf)
+    /** (title, line under it), made from what is still open; see Brief.title.
+     *  The AI writer's title is used when there is one. */
+    val heads: Pair<String, String> get() {
+        val made = Brief.title(text, TaskAI::labelOf)
+        return Writer.titleFor(this)?.let { it to made.second } ?: made
+    }
     val title: String get() = heads.first
 
     companion object {

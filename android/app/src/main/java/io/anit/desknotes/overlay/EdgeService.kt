@@ -28,6 +28,8 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import io.anit.desknotes.MainActivity
 import io.anit.desknotes.data.NotesStore
+import io.anit.desknotes.data.Sync
+import io.anit.desknotes.data.Writer
 import io.anit.desknotes.ui.DeskNotesTheme
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -174,6 +176,8 @@ class EdgeService : LifecycleService(), SavedStateRegistryOwner {
     /** Opens the drawer; with a note id it opens straight into editing it. */
     fun openDrawer(editId: String? = null) {
         if (drawer != null) closeDrawer()
+        Sync.kick()
+        Writer.nudge()
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, overlayType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,

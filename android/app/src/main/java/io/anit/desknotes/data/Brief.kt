@@ -182,14 +182,25 @@ object Brief {
     }
 
     // ---------------------------------------------------------------- title --
+    private fun titleRows(text: String): List<Markdown.Line> {
+        val hidden = finished(text).hidden
+        val all = Markdown.lines(text)
+        val open = all.filterIndexed { i, _ -> i !in hidden }.filter { it.plain.isNotBlank() }
+        return open.ifEmpty { all.filter { it.plain.isNotBlank() } }
+    }
+
+    /** The points a made-up title is about; null when the note has its own. */
+    fun titleTasks(text: String): List<String>? {
+        val rows = titleRows(text)
+        if (rows.isEmpty() || rows[0].kind == Markdown.Kind.PLAIN) return null
+        return rows.filter { it.kind != Markdown.Kind.PLAIN && it.level == 0 }.map { it.plain.trim() }.takeIf { it.size >= 3 }
+    }
+
     /** (title, line under it). Your own first line wins when it is a heading
      *  or plain text above a list; otherwise the title says what the open
      *  points are about. */
     fun title(text: String, labelOf: (String) -> String): Pair<String, String> {
-        val hidden = finished(text).hidden
-        val all = Markdown.lines(text)
-        val open = all.filterIndexed { i, _ -> i !in hidden }.filter { it.plain.isNotBlank() }
-        val rows = open.ifEmpty { all.filter { it.plain.isNotBlank() } }
+        val rows = titleRows(text)
         if (rows.isEmpty()) return "Empty note" to ""
         val first = rows[0].plain.trim()
         val tasks = rows.filter { it.kind != Markdown.Kind.PLAIN && it.level == 0 }.map { it.plain.trim() }

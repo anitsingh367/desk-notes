@@ -77,6 +77,24 @@ open it on your phone and tap **DeskNotes.apk** to install or update.
 - The brief and the title are made by simple rules from the labels and key
   words. They are only shown, never written into the note.
 
+## AI writer (Android, optional)
+
+Tap **[AI OFF]** at the top of the phone app to download it once (384 MB; about
+750 MB of storage in all). It then writes note titles and a short brief of what
+is done.
+
+- It runs only on the phone. The model is LFM2.5-350M (Liquid AI), run with
+  LiteRT-LM. Only the model file is downloaded; no note text is sent for it.
+- It starts a few seconds after you change a note or open the app or drawer,
+  and only when something new needs writing. It waits when the phone is saving
+  battery or low on memory.
+- Both AI models run in a separate process that ends when they finish, so all
+  their memory goes back to the phone. On an emulator: up to 686 MB while
+  writing, nothing after. The edge tab's own process used 79-89 MB.
+- A brief may only use words from your own points. Anything that fails that
+  check is shown in your own words after "Also done".
+- Points that aren't in English, and titles you wrote yourself, are left alone.
+
 ## Sync between computer and phone
 
 Press **Sync…** at the bottom of the Notes Manager (on both the computer and

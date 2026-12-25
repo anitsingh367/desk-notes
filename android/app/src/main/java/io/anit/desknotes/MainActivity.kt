@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.anit.desknotes.data.NotesStore
 import io.anit.desknotes.data.Sync
+import io.anit.desknotes.data.Writer
 import io.anit.desknotes.ui.DeskNotesTheme
 import io.anit.desknotes.ui.EditorScreen
 import io.anit.desknotes.ui.ManagerScreen
@@ -48,6 +49,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         Sync.visible = true
         Sync.kick()
+        Writer.nudge()
         // Back from the "display over other apps" setting: start the drawer if allowed.
         Edge.ensureRunning(this)
         if (Build.VERSION.SDK_INT >= 33 && Edge.isEnabled(this) &&

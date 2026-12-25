@@ -112,7 +112,8 @@ abstract class NoteWidget : GlanceAppWidget() {
             val settings by WidgetPrefs.version.collectAsState()
             val labels by io.anit.desknotes.data.TaskAI.labels.collectAsState()   // titles use them
             val doneOpen by NotesStore.doneOpen.collectAsState()
-            @Suppress("UNUSED_VARIABLE") val redrawOn = Triple(settings, labels, doneOpen)
+            val written by io.anit.desknotes.data.Writer.version.collectAsState()
+            @Suppress("UNUSED_VARIABLE") val redrawOn = listOf(settings, labels, doneOpen, written)
             val noteId = WidgetPrefs.noteId(context, widget)
             val note = notes.firstOrNull { it.id == noteId }
             Draw(context, widget, note)

@@ -184,7 +184,8 @@ fun NoteCard(
 ) {
     val n = LocalN.current
     val labels by io.anit.desknotes.data.TaskAI.labels.collectAsState()
-    val title = remember(note.text, labels) { note.title }
+    val written by io.anit.desknotes.data.Writer.version.collectAsState()
+    val title = remember(note.text, labels, written) { note.title }
     val doneOpen by NotesStore.doneOpen.collectAsState()
     val open = note.id in doneOpen
     val lines = Markdown.lines(note.text)

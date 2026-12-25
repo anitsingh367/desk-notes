@@ -16,7 +16,10 @@ android {
         versionName = "0.1." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
         // Only modern phone chips (all recent phones, the Nothing Phone 3 too).
         // Keeps the app small: the AI library is big for each chip type.
-        ndk { abiFilters += "arm64-v8a" }
+        ndk {
+            abiFilters += "arm64-v8a"
+            if (project.hasProperty("emulator")) abiFilters += "x86_64"   // only for tests on a PC
+        }
     }
 
     signingConfigs {
@@ -44,9 +47,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
     buildFeatures {
         compose = true
     }
@@ -57,6 +57,10 @@ android {
     androidResources {
         noCompress.add("tflite")   // the AI model is read straight from the app file
     }
+}
+
+kotlin {
+    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 }
 
 dependencies {
@@ -75,4 +79,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     // On-device text model runner (task labels); no data leaves the phone.
     implementation("com.google.mediapipe:tasks-text:1.3.0")
+    // Runs the optional AI writer (titles, briefs) on the phone's processor.
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1") {
+        exclude(group = "com.google.ai.edge.litert", module = "litert-gpu")
+    }
 }

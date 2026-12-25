@@ -215,8 +215,11 @@ fun DoneBar(text: String, open: Boolean, onToggle: () -> Unit, modifier: Modifie
     val labels by io.anit.desknotes.data.TaskAI.labels.collectAsState()
     val count = remember(text) { io.anit.desknotes.data.Brief.finished(text).count }
     if (count == 0) return
-    val groups = remember(text, open, labels) {
-        if (open) emptyList() else io.anit.desknotes.data.Brief.done(text, io.anit.desknotes.data.TaskAI::labelOf)
+    val written by io.anit.desknotes.data.Writer.version.collectAsState()
+    // the AI writer's sentences when there are some, else key words by label
+    val brief = remember(text, open, written) { if (open) null else io.anit.desknotes.data.Writer.briefFor(text) }
+    val groups = remember(text, open, labels, brief) {
+        if (open || brief != null) emptyList() else io.anit.desknotes.data.Brief.done(text, io.anit.desknotes.data.TaskAI::labelOf)
     }
     Column(
         modifier.fillMaxWidth()
@@ -229,6 +232,9 @@ fun DoneBar(text: String, open: Boolean, onToggle: () -> Unit, modifier: Modifie
             Spacer(Modifier.width(8.dp))
             Text("DONE " + count.toString().padStart(2, '0'), style = label(n.secondary, if (small) 10 else 11))
         }
+        if (brief != null) Text(brief, fontFamily = Grotesk, fontSize = if (small) 12.sp else 14.sp,
+            lineHeight = if (small) 16.sp else 20.sp, color = n.secondary, maxLines = if (small) 3 else 8,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 22.dp))
         groups.take(if (small) 2 else 4).forEach { g ->
             Row(Modifier.padding(start = 22.dp)) {
                 Text("${g.label} ${g.count}", style = label(n.disabled, if (small) 9 else 10), modifier = Modifier.alignByBaseline())

@@ -51,6 +51,7 @@ import io.anit.desknotes.data.Markdown
 import io.anit.desknotes.data.Note
 import io.anit.desknotes.data.NotesStore
 import io.anit.desknotes.data.Sync
+import io.anit.desknotes.data.Writer
 import io.anit.desknotes.overlay.Edge
 import kotlinx.coroutines.launch
 
@@ -74,6 +75,8 @@ fun ManagerScreen(onOpen: (String) -> Unit) {
     var toDelete by remember { mutableStateOf<Note?>(null) }
     var edgeOn by remember { mutableStateOf(Edge.isEnabled(context)) }
     var syncOpen by remember { mutableStateOf(false) }
+    var writerOpen by remember { mutableStateOf(false) }
+    val writer by Writer.state.collectAsState()
 
     fun newNote(section: String) {
         val note = NotesStore.create(section = section)
@@ -89,6 +92,16 @@ fun ManagerScreen(onOpen: (String) -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("DESK NOTES", style = label(n.secondary), modifier = Modifier.weight(1f))
+            Text(
+                "[" + when {
+                    writer.step == Writer.Step.DOWNLOADING -> "AI ${writer.percent}%"
+                    writer.writing -> "AI WRITING"
+                    writer.step == Writer.Step.READY && writer.on -> "AI ON"
+                    else -> "AI OFF"
+                } + "]", style = label(n.secondary), maxLines = 1,
+                modifier = Modifier.clip(CircleShape).clickable(onClickLabel = "AI writer settings") { writerOpen = true }
+                    .padding(horizontal = 8.dp, vertical = 14.dp),
+            )
             Text(
                 "[" + syncStatus.uppercase() + "]", style = label(n.secondary), maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -184,6 +197,7 @@ fun ManagerScreen(onOpen: (String) -> Unit) {
     }
 
     if (syncOpen) SyncDialog(onClose = { syncOpen = false })
+    if (writerOpen) WriterDialog(onClose = { writerOpen = false })
 
     toDelete?.let { note ->
         NDialog(
@@ -222,7 +236,8 @@ private fun NoteRow(note: Note, onOpen: () -> Unit, onPin: () -> Unit, onMove: (
     var menu by remember { mutableStateOf(false) }
     val (done, total) = taskCount(note.text)
     val labels by io.anit.desknotes.data.TaskAI.labels.collectAsState()
-    val (title, subtitle) = remember(note.text, labels) { note.heads }
+    val written by Writer.version.collectAsState()
+    val (title, subtitle) = remember(note.text, labels, written) { note.heads }
     Column {
         HorizontalDivider(color = n.border)
         Box {
@@ -284,6 +299,49 @@ private fun NField(title: String, value: String, onChange: (String) -> Unit, pas
             modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
         )
         HorizontalDivider(color = n.borderStrong)
+    }
+}
+
+/** The optional AI writer: download, turn on or off, delete. */
+@Composable
+private fun WriterDialog(onClose: () -> Unit) {
+    val n = LocalN.current
+    val s by Writer.state.collectAsState()
+    val ready = s.step == Writer.Step.READY
+    NDialog(
+        title = "AI writer",
+        onDismiss = onClose,
+        confirm = {
+            when {
+                ready -> NPill(if (s.on) "Turn off" else "Turn on", { Writer.setOn(!s.on) }, primary = !s.on, small = true)
+                s.step == Writer.Step.NONE -> NPill("Download ${Writer.SIZE_MB} MB", { Writer.download() }, primary = true, small = true)
+                else -> NPill("Hide", onClose, small = true)
+            }
+        },
+        dismiss = {
+            when {
+                ready -> NPill("Delete", { Writer.remove() }, danger = true, small = true, enabled = !s.writing)
+                s.step == Writer.Step.DOWNLOADING -> NPill("Cancel", { Writer.cancelDownload() }, small = true)
+                else -> NPill("Not now", onClose, small = true)
+            }
+        },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Writes note titles and a short brief of what's done. It runs only on this phone, so your notes aren't sent anywhere for it.",
+                fontFamily = Grotesk, fontSize = 14.sp, color = n.primary)
+            Text("It starts after you change a note, works for a few seconds, then closes and gives its memory back. It takes about 750 MB of storage.",
+                fontFamily = Grotesk, fontSize = 14.sp, color = n.secondary)
+            val line = when {
+                s.step == Writer.Step.DOWNLOADING -> "[DOWNLOADING ${s.percent}%]"
+                s.step == Writer.Step.CHECKING -> "[CHECKING THE FILE]"
+                s.writing -> "[WRITING]"
+                ready && s.lastMs > 0 -> "[LAST RUN ${"%.1f".format(s.lastMs / 1000.0)} S · PEAK ${s.lastMb} MB]"
+                ready -> if (s.on) "[ON · NOT USED YET]" else "[OFF]"
+                else -> ""
+            }
+            if (line.isNotEmpty()) Text(line, style = label(n.secondary))
+            if (s.problem.isNotEmpty()) Text(s.problem, fontFamily = Grotesk, fontSize = 14.sp, color = n.primary)
+        }
     }
 }
 

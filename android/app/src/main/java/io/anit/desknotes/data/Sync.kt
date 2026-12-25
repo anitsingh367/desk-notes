@@ -59,6 +59,7 @@ object Sync {
     fun init(context: Context) {
         if (started) return
         started = true
+        val power = context.applicationContext.getSystemService(android.os.PowerManager::class.java)
         prefs = context.applicationContext.getSharedPreferences("sync", Context.MODE_PRIVATE)
         if (signedIn) {
             _email.value = prefs.getString("email", null)
@@ -67,14 +68,20 @@ object Sync {
         NotesStore.onEdited = {
             editJob?.cancel()
             editJob = scope.launch { delay(1500); kick() }
+            Writer.nudge()
         }
         NotesStore.onDeleted = { note -> noteDeleted(note) }
         scope.launch {
             while (true) {
                 if (signedIn) runOnce()
-                withTimeoutOrNull(if (visible) 8_000L else 60_000L) { kicks.receive() }
+                // rarely with the screen off; turning it on checks at once
+                val pause = when { visible -> 8_000L; power.isInteractive -> 60_000L; else -> 15 * 60_000L }
+                withTimeoutOrNull(pause) { kicks.receive() }
             }
         }
+        context.applicationContext.registerReceiver(object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context, i: android.content.Intent) = kick()
+        }, android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_ON))
     }
 
     fun kick() { kicks.trySend(Unit) }
