@@ -1,9 +1,7 @@
 package io.anit.desknotes.ui
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +17,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -39,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import io.anit.desknotes.data.Markdown
 import io.anit.desknotes.data.Note
 import io.anit.desknotes.data.NotesStore
+import io.anit.desknotes.data.Organizer
 import io.anit.desknotes.data.Sync
 import io.anit.desknotes.data.Writer
 import io.anit.desknotes.overlay.Edge
@@ -77,6 +78,12 @@ fun ManagerScreen(onOpen: (String) -> Unit) {
     var syncOpen by remember { mutableStateOf(false) }
     var writerOpen by remember { mutableStateOf(false) }
     val writer by Writer.state.collectAsState()
+    val sorting by Organizer.state.collectAsState()
+
+    val listState = rememberLazyListState()
+    val dragScope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val reorder = remember { Reorder(listState, dragScope, haptic) { ids, moved -> NotesStore.arrange(ids, moved) } }
 
     fun newNote(section: String) {
         val note = NotesStore.create(section = section)
@@ -94,9 +101,10 @@ fun ManagerScreen(onOpen: (String) -> Unit) {
             Text("DESK NOTES", style = label(n.secondary), modifier = Modifier.weight(1f))
             Text(
                 "[" + when {
+                    sorting.working -> "AI SORTING"
                     writer.step == Writer.Step.DOWNLOADING -> "AI ${writer.percent}%"
                     writer.writing -> "AI WRITING"
-                    writer.step == Writer.Step.READY && writer.on -> "AI ON"
+                    sorting.on || (writer.step == Writer.Step.READY && writer.on) -> "AI ON"
                     else -> "AI OFF"
                 } + "]", style = label(n.secondary), maxLines = 1,
                 modifier = Modifier.clip(CircleShape).clickable(onClickLabel = "AI writer settings") { writerOpen = true }
@@ -146,8 +154,10 @@ fun ManagerScreen(onOpen: (String) -> Unit) {
         }
         HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = n.borderStrong)
 
+        SortedLine(Modifier.padding(horizontal = 20.dp))
+
         val q = query.trim().lowercase()
-        LazyColumn(Modifier.weight(1f).padding(horizontal = 20.dp)) {
+        LazyColumn(state = listState, modifier = Modifier.weight(1f).padding(horizontal = 20.dp)) {
             for ((key, name) in SECTIONS) {
                 val list = notes.filter { it.section == key && (q.isEmpty() || it.text.lowercase().contains(q)) }
                 if (q.isNotEmpty() && list.isEmpty()) continue
@@ -158,9 +168,11 @@ fun ManagerScreen(onOpen: (String) -> Unit) {
                         onAdd = { newNote(key) })
                 }
                 if (isOpen) {
-                    items(list, key = { it.id }) { note ->
+                    items(reorder.sorted(list) { it.id }, key = { it.id }) { note ->
                         NoteRow(
                             note,
+                            lift = reorder.lift(note.id),
+                            hold = { onHold -> reorder.hold(note.id, list.map { it.id }, q.isEmpty(), onHold) },
                             onOpen = { onOpen(note.id) },
                             onPin = { Edge.togglePin(context, note) },
                             onMove = { NotesStore.update(note.id) { it.copy(section = if (it.section == "work") "personal" else "work") } },
@@ -229,21 +241,36 @@ private fun SectionRow(name: String, count: Int, open: Boolean, onToggle: () -> 
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+/** "SORTED 5 POINTS · ..." with an undo, after notes were sorted. */
 @Composable
-private fun NoteRow(note: Note, onOpen: () -> Unit, onPin: () -> Unit, onMove: () -> Unit, onDelete: () -> Unit) {
+fun SortedLine(modifier: Modifier = Modifier) {
+    val n = LocalN.current
+    val s by Organizer.state.collectAsState()
+    if (!s.working && s.message.isEmpty()) return
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("[" + (if (s.working) "SORTING…" else s.message.uppercase()) + "]", style = label(n.secondary), maxLines = 2,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = 14.dp))
+        if (!s.working) Text("UNDO", style = label(n.display),
+            modifier = Modifier.clip(CircleShape).clickable(onClickLabel = "Undo the sorting") { Organizer.undo() }
+                .padding(horizontal = 12.dp, vertical = 14.dp))
+    }
+}
+
+@Composable
+private fun NoteRow(note: Note, lift: Modifier, hold: (onHold: () -> Unit) -> Modifier, onOpen: () -> Unit, onPin: () -> Unit, onMove: () -> Unit, onDelete: () -> Unit) {
     val n = LocalN.current
     var menu by remember { mutableStateOf(false) }
     val (done, total) = taskCount(note.text)
     val labels by io.anit.desknotes.data.TaskAI.labels.collectAsState()
     val written by Writer.version.collectAsState()
-    val (title, subtitle) = remember(note.text, labels, written) { note.heads }
-    Column {
+    val (title, subtitle) = remember(note, labels, written) { note.heads }
+    // hold and let go: menu; hold and drag: arrange
+    Column(lift.background(n.bg)) {
         HorizontalDivider(color = n.border)
         Box {
             Row(
                 Modifier.fillMaxWidth()
-                    .combinedClickable(onClick = onOpen, onLongClick = { menu = true }, onLongClickLabel = "More actions")
+                    .clickable(onClick = onOpen).then(hold { menu = true })
                     .padding(vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -309,27 +336,37 @@ private fun WriterDialog(onClose: () -> Unit) {
     val s by Writer.state.collectAsState()
     val ready = s.step == Writer.Step.READY
     NDialog(
-        title = "AI writer",
+        title = "AI",
         onDismiss = onClose,
         confirm = {
             when {
-                ready -> NPill(if (s.on) "Turn off" else "Turn on", { Writer.setOn(!s.on) }, primary = !s.on, small = true)
+                ready -> NPill(if (s.on) "Writer off" else "Writer on", { Writer.setOn(!s.on) }, primary = !s.on, small = true)
                 s.step == Writer.Step.NONE -> NPill("Download ${Writer.SIZE_MB} MB", { Writer.download() }, primary = true, small = true)
                 else -> NPill("Hide", onClose, small = true)
             }
         },
         dismiss = {
             when {
-                ready -> NPill("Delete", { Writer.remove() }, danger = true, small = true, enabled = !s.writing)
+                ready -> NPill("Delete writer", { Writer.remove() }, danger = true, small = true, enabled = !s.writing)
                 s.step == Writer.Step.DOWNLOADING -> NPill("Cancel", { Writer.cancelDownload() }, small = true)
                 else -> NPill("Not now", onClose, small = true)
             }
         },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Writes note titles and a short brief of what's done. It runs only on this phone, so your notes aren't sent anywhere for it.",
+            val sorting by Organizer.state.collectAsState()
+            val notes by NotesStore.notes.collectAsState()
+            val old = remember(notes) { Organizer.old().size }
+            Text("Sorting: when you close a new note, its points move to the notes they belong to. Not sure means \"Other\".",
                 fontFamily = Grotesk, fontSize = 14.sp, color = n.primary)
-            Text("It starts after you change a note, works for a few seconds, then closes and gives its memory back. It takes about 750 MB of storage.",
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NPill(if (sorting.on) "Sorting: on" else "Sorting: off", { Organizer.setOn(!sorting.on) }, small = true, primary = sorting.on)
+                if (old > 0) NPill(if (sorting.working) "Sorting…" else "Sort $old old", { Organizer.sortOld(); onClose() }, small = true, enabled = !sorting.working)
+            }
+            HorizontalDivider(color = n.border)
+            Text("Writer: a short brief of what's done in a note. Both run only on this phone, so your notes aren't sent anywhere for it.",
+                fontFamily = Grotesk, fontSize = 14.sp, color = n.primary)
+            Text("The writer starts after you change a note, works for a few seconds, then closes and gives its memory back. It takes about 750 MB of storage.",
                 fontFamily = Grotesk, fontSize = 14.sp, color = n.secondary)
             val line = when {
                 s.step == Writer.Step.DOWNLOADING -> "[DOWNLOADING ${s.percent}%]"

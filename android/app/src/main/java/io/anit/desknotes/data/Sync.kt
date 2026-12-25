@@ -74,6 +74,7 @@ object Sync {
         scope.launch {
             while (true) {
                 if (signedIn) runOnce()
+                Organizer.nudge()   // the computer may have sent a new note to sort
                 // rarely with the screen off; turning it on checks at once
                 val pause = when { visible -> 8_000L; power.isInteractive -> 60_000L; else -> 15 * 60_000L }
                 withTimeoutOrNull(pause) { kicks.receive() }
@@ -85,6 +86,15 @@ object Sync {
     }
 
     fun kick() { kicks.trySend(Unit) }
+
+    /** Syncs right now and waits for it (not for ever). */
+    suspend fun now() { if (signedIn) withTimeoutOrNull(8_000) { withContext(Dispatchers.Main) { runOnce() } } }
+
+    /** A deleted note is back (undo): don't tell the server it's gone. */
+    fun undelete(id: String) {
+        val d = deletes()
+        if (d.has(id)) { d.remove(id); prefs.edit().putString("deletes", d.toString()).apply() }
+    }
 
     // ------------------------------------------------------------ state --
     private fun synced(): JSONObject = JSONObject(prefs.getString("synced", "{}")!!)
@@ -101,9 +111,18 @@ object Sync {
     private fun shared(n: Note): JSONObject = JSONObject()
         .put("text", n.text).put("color", n.color).put("section", n.section)
         .put("created", n.created / 1000.0)
+        .put("v", 2)   // this version also sends the four below; left out = not set
+        .apply {
+            if (n.topic.isNotEmpty()) put("topic", n.topic)
+            if (n.title.isNotEmpty()) put("title", n.title)
+            if (n.rank != 0L) put("rank", n.rank)
+            if (n.inbox) put("inbox", true)
+        }
 
     private fun fingerprint(n: Note): String {
-        val s = "${n.text}\u0000${n.color}\u0000${n.section}\u0000${n.created}"
+        var s = "${n.text}\u0000${n.color}\u0000${n.section}\u0000${n.created}"
+        if (n.topic.isNotEmpty() || n.title.isNotEmpty() || n.rank != 0L || n.inbox)
+            s += "\u0000${n.topic}\u0000${n.title}\u0000${n.rank}\u0000${n.inbox}"
         return MessageDigest.getInstance("SHA-1").digest(s.toByteArray())
             .joinToString("") { "%02x".format(it) }
     }
@@ -265,6 +284,11 @@ object Sync {
                 section = if (d.optString("section", local?.section ?: "work") == "personal") "personal" else "work",
                 created = if (d.has("created")) (d.getDouble("created") * 1000).toLong() else (local?.created ?: System.currentTimeMillis()),
                 updated = updated,
+                // an older app doesn't know these and leaves them out: keep ours
+                topic = if (d.has("v")) d.optString("topic", "") else local?.topic ?: "",
+                title = if (d.has("v")) d.optString("title", "") else local?.title ?: "",
+                rank = if (d.has("v")) d.optLong("rank", 0) else local?.rank ?: 0,
+                inbox = if (d.has("v")) d.optBoolean("inbox", false) else local?.inbox ?: false,
             )
             synced.put(id, fingerprint(n))
         }

@@ -180,7 +180,7 @@ class PaperWidget : NoteWidget() {
                 Column(GlanceModifier.fillMaxSize().padding(start = 18.dp, end = 14.dp, top = 16.dp, bottom = 8.dp)) {
                     Row(GlanceModifier.fillMaxWidth().clickable(openNote(context, note.id)),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Text(note.title.uppercase(), style = labelStyle(), maxLines = 1, modifier = GlanceModifier.defaultWeight())
+                        Text(note.header.uppercase(), style = labelStyle(), maxLines = 1, modifier = GlanceModifier.defaultWeight())
                         if (total > 0) Text("$done/$total", style = labelStyle())
                     }
                     Spacer(GlanceModifier.height(6.dp))
@@ -207,7 +207,7 @@ class NothingWidget : NoteWidget() {
             val open = total - done
             Column(GlanceModifier.fillMaxSize()) {
                 Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(note.title.uppercase(), style = labelStyle(), maxLines = 1, modifier = GlanceModifier.defaultWeight())
+                    Text(note.header.uppercase(), style = labelStyle(), maxLines = 1, modifier = GlanceModifier.defaultWeight())
                     if (open > 0) Box(GlanceModifier.size(8.dp).cornerRadius(4.dp).background(W_RED)) {}
                 }
                 Spacer(GlanceModifier.defaultWeight())
@@ -228,7 +228,7 @@ class NothingWidget : NoteWidget() {
 @Composable
 private fun NoteLines(context: Context, note: Note, size: Int) {
     val lines = Markdown.lines(note.text)
-    val title = note.title
+    val title = note.header
     val titleLine = lines.indexOfFirst { it.plain.trim() == title }
     val fin = io.anit.desknotes.data.Brief.finished(note.text)
     val open = note.id in NotesStore.doneOpen.value

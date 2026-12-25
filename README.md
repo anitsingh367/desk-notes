@@ -77,11 +77,29 @@ open it on your phone and tap **DeskNotes.apk** to install or update.
 - The brief and the title are made by simple rules from the labels and key
   words. They are only shown, never written into the note.
 
+## Topics
+
+Write anything into a new note and close it. Its points move to the notes they
+belong to: Shopping, Money, Study, Business and so on.
+
+- A topic without a note gets one. A note with your own header ("Lisbon trip")
+  gets the points that mention it. Points it isn't sure about go to "Other".
+- Notes that just got points go to the top, the one that got the most first.
+  Hold and drag a note (on the laptop: drag it) to arrange the list yourself.
+- **UNDO** puts everything back, until one of those notes is changed again.
+- Wrong place? Tap the small arrows next to the point and pick a topic. The
+  point moves there and the app learns from it.
+- Tap a topic note's name to rename it (on the laptop: right-click in the list).
+- Notes from before stay as they are until you tap **[AI ON]** > **Sort old**.
+- Running text and pinned notes are left alone.
+- The phone does the sorting, with the words in `topics.txt` and a small model
+  that compares meanings, all on the phone. A note you close on the laptop is
+  sorted by the phone at its next sync.
+
 ## AI writer (Android, optional)
 
 Tap **[AI OFF]** at the top of the phone app to download it once (384 MB; about
-750 MB of storage in all). It then writes note titles and a short brief of what
-is done.
+750 MB of storage in all). It then writes a short brief of what is done.
 
 - It runs only on the phone. The model is LFM2.5-350M (Liquid AI), run with
   LiteRT-LM. Only the model file is downloaded; no note text is sent for it.
@@ -93,7 +111,7 @@ is done.
   writing, nothing after. The edge tab's own process used 79-89 MB.
 - A brief may only use words from your own points. Anything that fails that
   check is shown in your own words after "Also done".
-- Points that aren't in English, and titles you wrote yourself, are left alone.
+- Points that aren't in English are left alone.
 
 ## Sync between computer and phone
 

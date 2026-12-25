@@ -25,7 +25,8 @@ fi
 
 echo "Copying the app..."
 mkdir -p "$APP_DIR" "$DESKTOP_DIR" "$AUTOSTART_DIR"
-cp "$HERE/desknotes.py" "$HERE/richtext.py" "$HERE/icons.py" "$HERE/sync.py" "$HERE/tags.py" "$HERE/brief.py" "$APP_DIR/"
+cp "$HERE/desknotes.py" "$HERE/richtext.py" "$HERE/icons.py" "$HERE/sync.py" "$HERE/tags.py" "$HERE/brief.py" "$HERE/topics.py" \
+    "$HERE/android/app/src/main/assets/topics.txt" "$APP_DIR/"
 chmod +x "$APP_DIR/desknotes.py"
 
 echo "Installing the fonts (Doto, Space Grotesk, Space Mono)..."

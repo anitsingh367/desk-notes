@@ -1,0 +1,148 @@
+# What each topic is about. Used to label points and to sort them into notes.
+# "strong" words nearly settle it, "words" are ordinary signs, "phrases" are
+# word pairs that count most. "like" are examples for the meaning-comparing AI.
+# "also" are other names for the same header.
+# General everyday vocabulary only. The phone and the laptop share this file.
+
+[SHOPPING]
+also: groceries, grocery list, shopping list, to buy, things to buy, buy list
+strong: buy purchase groceries grocery shopping supermarket amazon flipkart myntra blinkit zepto instamart ikea
+words: order kg gram grams litre litres packet packets dozen pack milk bread eggs egg butter cheese curd yogurt paneer flour atta rice dal lentils sugar salt oil ghee tea coffee juice biscuits snacks chips chocolate fruit fruits vegetables onions potatoes tomatoes lemons lemon bananas apples garlic ginger spices masala pasta noodles olives basil honey jam sauce chicken fish meat tofu oats cereal nuts almonds soap shampoo conditioner toothpaste toothbrush detergent tissues towel towels bedsheet bedsheets pillow pillows blanket cream lotion perfume deodorant razor trimmer comb sunscreen lipstick makeup shoes sandals slippers socks shirt tshirt jeans trousers jacket raincoat sweater coat gloves hat cap scarf belt wallet watch bag backpack umbrella lampshade lamp bulb bulbs bottle mug mugs plates spoons pan utensils whisk kettle toaster mixer blender batteries charger cable earphones headphones adapter candles bucket hangers tripod stand mat frame sneakers boots spinach mangoes mango grapes carrots cornflakes noodles balloons ink cells wipes sponge refill scissors tape glue notebook pens stationery sofa mattress curtains chair table shelf rolling pin napkins foil water bottle dress saree kurta
+phrases: phone cover, printer ink, hand wash, ear buds, door mat, birthday candles, pick up milk, new shoes, need new, run out of, out of stock, hair dryer, hand cream, body wash, face wash, gift wrap, price of, best deal, on sale, online order
+like: buy a rolling pin; buy milk and bread; order a phone cover; get new shoes; 1 kg rice; soap and tissues; olives, pasta, basil; need new gloves; order a lampshade; hand cream; get a raincoat; two dozen eggs; new water bottle; bedsheet and pillow covers; a bag of potatoes; order socks online
+
+[CAREER]
+also: job search, jobs, job hunt
+strong: resume cv interview interviews interviewer recruiter recruiters linkedin naukri indeed glassdoor internship appraisal resignation
+words: job jobs hiring vacancy vacancies openings hr offer salary ctc notice referral reference references role roles position portfolio promotion manager colleague office career candidate applicant applications employer company companies skills experience freelance upwork onboarding relieving payslip workplace dsa leetcode aptitude
+phrases: cover letter, notice period, apply for, joining date, job application, mock interview, system design, follow up with hr, relieving letter, offer letter, work from home, performance review, exit interview, coding round, apply to, job portal, chef role, hiring manager
+like: apply for jobs; update my resume; prepare for the interview; reply to the recruiter; improve my linkedin profile; follow up on the job application; salary negotiation; send my application to the company; practice answers for the role; ask a colleague to be my reference; check openings at the airline; write a cover letter; ask hr about the notice period; my portfolio needs better projects; revise algorithms before the coding round
+
+[BUSINESS]
+also: shop, store
+strong: seo shopify boutique supplier suppliers vendor vendors wholesale invoice invoices inventory gst ecommerce storefront customer customers client clients
+words: shop store business cashier seller sales sell selling orders stock pricing prices price quote quotation leads marketing ads advertising campaign website listing brand branding logo banner poster flyer signboard signage counter staff hire employee employees licence permit revenue profit margin product products catalogue catalog collection launch discount offer coupon showroom walk-in buyers reviews delivery shipping packaging alterations tailoring menu lease landlord
+phrases: opening hours, google business, business profile, visiting cards, business cards, sign board, new arrivals, customer orders, google reviews, get a quote, raise prices, more clients, more customers, stock photos, product photos, menu cards, for the shop, for the store, shop window, food licence, social media ads, price list
+like: get more clients for the store; update the shop website; check customer orders; reply to customer reviews; marketing plan for the shop; new stock photos; SEO for the store; get a quote for bigger equipment; raise prices; call the supplier; update opening hours on the map listing; bring in more walk-in buyers; hire someone for weekends; new menu cards for the counter; renew the shop licence; poster for the shop window
+
+[CONTENT]
+also: videos, content ideas, channel
+strong: reel reels youtube instagram insta tiktok thumbnail thumbnails podcast vlog subscribers monetization shorts
+words: viewer viewers video videos post posts caption captions script scripts episode channel views followers hashtag hashtags clip clips timelapse film filming shoot footage record recording voiceover narration edit editing intro outro microphone mic newsletter blog article story stories content creator creators trending viral upload hook documentary animation
+phrases: content calendar, voice over, content ideas, youtube channel, posting schedule, film the, write a post, blog post, caption for, ideas for posts, get more views, video idea
+like: make instagram reels; edit the youtube video; post on instagram; write the video script; record a new video; design the thumbnail; plan next week's posts; film a timelapse; caption for the photo; edit the intro music of the episode; why did the last clip get few views; draft the newsletter; a better microphone spot for recording; can we earn from short videos; ideas for the next ten posts
+
+[STUDY]
+also: studies, learning, college
+strong: exam exams college university lecture lectures assignment assignments homework syllabus semester admission admissions professor tuition transcripts ielts toefl gre gmat scholarship
+words: study studying learn learning course courses class classes school chapter revise revision notes book books library read reading essay thesis project test quiz marks grades degree masters diploma certificate tutor teacher student intake fees programme program lesson lessons maths physics chemistry biology history grammar vocabulary french german spanish verbs language tutorial research paper
+phrases: read a book, study plan, evening class, language class, online course, last date to apply, application deadline, statement of purpose, practice test, study visa, study permit, student visa, library books
+like: read a book; college admission; apply for the course; learn machine learning; watch the lecture; study for the exam; ask about the next intake; finish the chapter; submit the chemistry assignment; email the professor; ask about school fees; revise French verbs; return library books; sign up for the evening class; compare universities
+
+[MONEY]
+also: finance, finances, bills, budget
+strong: bank refund tax taxes emi loan loans budget budgeting insurance invest investment investments sip mutual mortgage pension premium policy
+words: pay paid payment bill bills rent transfer credit debit card account savings salary money cash owes owe borrow borrowed lend lent expenses expense spending spend subscription subscriptions interest statement stocks shares dividend upi cheque deposit withdraw withdrawal atm fine dues due fee electricity broadband recharge collect itr claim finance financial cost
+phrases: phone plan, extra charge, health policy, savings account, credit card, bank statement, owes me, pay back, due on, car loan, home loan, insurance claim, cancel the subscription, monthly budget, electricity bill, phone bill, water bill, split the bill, close the account, fixed deposit, file taxes
+like: pay the electricity bill; insurance claim; bank transfer; file taxes; refund is stuck; pay the rent; check the credit card statement; close the old savings account; ask about a car loan; cancel the subscription; he still owes me money; electricity is due on the 5th; plan spending for the month; collect the money from him; start a monthly investment
+
+[PEOPLE]
+also: family, friends, calls
+strong: mom mum mummy dad papa grandma grandpa grandmother grandfather sister brother aunt uncle cousin cousins nephew niece birthday anniversary
+words: call ring message text whatsapp friend friends family parents wife husband girlfriend boyfriend son daughter kids baby neighbour neighbor meet visit wish gift dinner lunch picnic catch reunion invite thank thanks apologise apologize wedding talk reply gang
+phrases: catch up, write back, call back, happy birthday, birthday gift, get together, dinner with, lunch with, thank you note, say sorry, old friend, gift for, meet up
+like: call mom; message my friend; birthday gift for my sister; reply to his messages; catch up with an old friend; visit grandparents; dinner with friends; ring grandpa; wish her a happy birthday; meet him on saturday; gift for the baby; write back to aunt; picnic with the old gang
+
+[HOME]
+also: house, housework, chores
+strong: plumber electrician laundry carpenter dishes housework vacuum mop geyser boiler maid
+words: clean cleaning wash iron ironing repair fix leak leaking tap sink toilet bathroom kitchen bedroom balcony door window windows curtains fridge freezer defrost oven stove gas cylinder light lights fan ac filter bins bin trash garbage rubbish dust dusting sweep declutter wardrobe cupboard drawer paint painting wall walls ceiling furniture room house flat apartment keys lock carpet drain pest cockroach newspapers
+phrases: take out, light bulb, change the bulb, change the bedsheets, shoe rack, store room, water filter, dry cleaning, hang the, throw out, throw old, tidy up, put away, gas cylinder, washing machine
+like: clean the room; fix the tap; pick up the laundry; call the plumber; change the light bulb; mop the floor; defrost the freezer; boiler is leaking; iron the shirts; fix the squeaky door; take out the bins; hang the curtains; get the washing machine repaired; tidy the cupboard; throw the old newspapers
+
+[TECH]
+also: laptop, coding
+strong: laptop software server router wifi printer github linux ubuntu windows database api debug driver drivers backup firmware html css javascript python
+words: phone app apps code coding bug bugs install update upgrade reset password passwords login deploy script cron website domain hosting computer pc desktop tablet ipad iphone android mac keyboard mouse monitor screen drive usb ssd hard disk cloud storage photos sync settings browser chrome email spam tests feature repo commit push docker aws ai model chatgpt claude automation remote vpn bluetooth battery fan loud slow crash error
+phrases: domain name, factory reset, hard drive, external drive, back up, dark mode, wifi password, router password, set up, login page, unit tests, home screen, pull request, move photos, free up space, screen recorder, remote desktop, new feature
+like: install the software on my laptop; fix the bug in the app; take a backup of the phone; set up the server; update the drivers; reset the wifi router; build a new app; printer won't connect; move photos to the external drive; change the router password; factory reset the tablet; write tests for the login page; laptop fan is loud; try the new AI model; push the code
+
+[HEALTH]
+also: fitness, gym
+strong: doctor dentist cavity medicine medicines tablets hospital clinic gym workout yoga physio physiotherapy therapist vaccine vaccination prescription pharmacy meditation
+words: health tooth appointment checkup blood test tests teeth tooth eye eyes spectacles glasses lenses knee shoulder back pain headache fever cold cough allergy vitamin vitamins protein diet weight calories steps walk walking run running jog jogging exercise exercises stretch sleep skin hair haircut dermatologist scan xray sugar pressure inhaler swim swimming drink water
+phrases: eye checkup, blood test, morning walk, drink more water, blood pressure, sleep early, full body, check up, book a doctor, lose weight, new spectacles, vitamin d
+like: book a doctor appointment; take the medicine; go to the gym; get a blood test; morning walk; dentist visit; eye checkup; refill the allergy tablets; physio exercises for the shoulder; drink more water; new spectacles; sleep before eleven; show my back to a doctor
+
+[TRAVEL]
+also: trips, trip
+strong: flight flights hotel hotels airport airbnb itinerary luggage hostel ferry sightseeing irctc
+words: trip trips travel ticket tickets train bus cab taxi uber ola visa passport tourist holiday vacation beach mountain mountains trek trekking hike camping pack packing boarding airline station resort island city museum map route drive road booking checkin
+phrases: things to pack, packing list, window seat, train timings, train tickets, bus tickets, plan the trip, road trip, book a hotel, book tickets, check in, boarding pass, tourist visa, travel insurance, pack the bags, things to do in, places to visit, book flights, cab to, taxi to
+like: book train tickets; plan the beach trip; book a hotel; pack the bags; check in for the flight; apply for a tourist visa; ferry times to the island; hotel in the city; luggage limit of the airline; taxi to the airport; places to visit in the hills; window seat on the bus
+
+[DOCUMENTS]
+also: papers, paperwork
+strong: passport aadhaar aadhar pan affidavit notary notarised attestation attested paperwork documents
+words: document certificate form forms licence license renew renewal scan scanned photocopy xerox signature sign signed embassy consulate visa registration address proof id identity lawyer legal agreement contract will apply passport application lawyer immigration
+phrases: driving licence, driving license, pan card, birth certificate, marriage certificate, address proof, id card, id proof, police clearance, renew passport, sign the, fill the form, fill out, rent agreement, power of attorney, voter id
+like: renew passport; update the address on my id card; get the birth certificate; sign the rent agreement; scan all the documents; driving licence renewal; get the papers notarised; fill the application form; photocopies of the certificates; ask the lawyer about the agreement
+
+[GARDEN]
+also: gardening
+strong: garden gardening fern seeds compost fertiliser fertilizer sapling saplings repot roses lawn
+words: plant plants tomatoes mint flowers pot pots soil water weeds hedge grass tree trees leaves balcony grow growing prune
+phrases: water the plants, plant tomatoes, mow the lawn, trim the hedge, on the balcony
+like: plant tomatoes on the balcony; repot the fern; water the roses; trim the hedge; mow the lawn; order seeds for spring; add compost to the pots
+
+[PETS]
+strong: dog cat puppy kitten vet parrot aquarium leash hamster rabbit pet pets
+words: feed fish walk food bath groom grooming cage litter collar train treats
+phrases: feed the, walk the dog, cat food, dog food, take to the vet, teach the
+like: feed the cat; walk the dog; take the puppy to the vet; teach the parrot to talk; clean the aquarium; buy dog food; book a grooming session
+
+[MUSIC]
+strong: guitar piano drums violin ukulele flute chords song songs concert band tabla harmonium
+words: music sing singing practice playlist album lyrics melody tune beat choir rehearsal strings scales
+phrases: new song, learn chords, music class, practice scales, guitar strings
+like: learn chords for the new song on guitar; practice piano; make a playlist; drum practice; book concert tickets; change the guitar strings; singing class
+
+[ART]
+strong: watercolour watercolours watercolor watercolors sketch sketching canvas knitting crochet pottery origami calligraphy embroidery
+words: paint painting draw drawing art craft colours colors brush brushes scarf knit sew sewing photography camera
+phrases: paint the, draw a, knit a, art class, paint a picture
+like: paint the sunset with watercolours; sketch the old bridge; knit a scarf; draw a portrait; pottery class; finish the canvas; take photos of the sunrise
+
+[VEHICLE]
+also: car, bike
+strong: car bike scooter motorcycle bicycle petrol diesel tyre tyres mechanic puncture fastag
+words: service servicing serviced engine brake brakes helmet parking insurance clutch wiper fuel oil garage puc wash
+phrases: car wash, wash the car, bike service, bike serviced, car service, engine oil, tyre pressure, pollution certificate, car insurance
+like: get the bike serviced; wash the car; check the tyre pressure; change the engine oil; renew the car insurance; fix the puncture; car makes a strange noise
+
+[FOOD]
+also: recipes
+strong: recipe recipes cook cooking bake baking restaurant cafe zomato swiggy
+words: dinner lunch place breakfast meal meals dish cake bread pizza biryani soup salad curry pasta marinate leftovers tiffin menu eat dessert
+phrases: cook dinner, meal prep, meal plan, try the recipe, make pasta, new restaurant, order food, table for
+like: cook dinner; try the soup recipe; meal prep for the week; bake a cake; book a table at the restaurant; marinate the chicken; what to make for lunch; try the new cafe
+
+[WATCH LIST]
+also: movies, to watch
+strong: movie movies film netflix hotstar series season anime cinema
+words: watch show shows episode trailer theatre binge documentary prime
+phrases: watch the, new season, movie night, finish the series, tv show
+like: watch the new movie; finish the last season; movie night on friday; shows to watch; that documentary about oceans
+
+[GAMES]
+strong: roblox minecraft chess ludo playstation xbox steam gaming game games
+words: level levels play player boss map quest multiplayer tournament score cricket football badminton match
+phrases: new level, video game, board game, play football, cricket match, game update
+like: finish the next level of the game; design a new map for the game; chess practice; board game night; football match on sunday; try the new game update
+
+[EVENTS]
+also: party
+strong: wedding party reception ceremony festival diwali christmas eid holi engagement
+words: event events guests guest invitation invitations cards hall caterer catering decorations decoration photographer dj venue function celebration stall sherwani lehenga
+phrases: wedding hall, guest list, wedding cards, book the hall, birthday party, invitation cards, save the date, bake sale, send invitations
+like: book the wedding hall; send the invitation cards; guest list for the party; choose the photographer for the wedding; decorations for the festival; confirm the caterer; stall at the fair

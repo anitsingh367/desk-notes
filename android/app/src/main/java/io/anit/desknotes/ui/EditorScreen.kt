@@ -63,6 +63,8 @@ import androidx.compose.ui.unit.sp
 import io.anit.desknotes.data.Brief
 import io.anit.desknotes.data.Markdown
 import io.anit.desknotes.data.NotesStore
+import io.anit.desknotes.data.Organizer
+import io.anit.desknotes.data.Topics
 import io.anit.desknotes.overlay.Edge
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -106,11 +108,15 @@ fun EditorScreen(noteId: String, onBack: () -> Unit, overlay: Boolean = false) {
     val latest by rememberUpdatedState(value.text)
     val activity = context as? Activity
     DisposableEffect(noteId) {
+        val atStart = note.text
+        Organizer.opened(noteId)
         onDispose {
             val n0 = NotesStore.get(noteId)
             if (n0 != null && n0.text != latest) NotesStore.setText(noteId, latest)
             val rotating = activity?.isChangingConfigurations == true
             if (n0 != null && latest.isBlank() && !n0.pinned && !rotating) NotesStore.delete(noteId)
+            // closed: up it goes when you changed it, and a new note gets sorted
+            Organizer.closed(noteId, changed = !rotating && latest != atStart)
         }
     }
     var editStart by remember(noteId) { mutableStateOf(note.text) }
@@ -153,6 +159,7 @@ fun EditorScreen(noteId: String, onBack: () -> Unit, overlay: Boolean = false) {
         }
         Text("EDITED $time · $state", style = label(n.disabled),
             modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 4.dp))
+        if (note.topic.isNotEmpty() || note.title.isNotEmpty()) HeaderField(note)
         DoneBar(value.text, open = !folded, onToggle = { NotesStore.toggleDoneOpen(noteId) },
             modifier = Modifier.padding(horizontal = 20.dp))
 
@@ -190,14 +197,37 @@ fun EditorScreen(noteId: String, onBack: () -> Unit, overlay: Boolean = false) {
                     value = value.copy(selection = TextRange(end.coerceAtMost(value.text.length)))
                     editing = true
                 },
-                modifier = Modifier.weight(1f), folded = folded)
+                modifier = Modifier.weight(1f), folded = folded, note = note)
         }
     }
 }
 
+/** The note's header; tap it to give the note another name. */
+@Composable
+private fun HeaderField(note: io.anit.desknotes.data.Note) {
+    val n = LocalN.current
+    var name by remember(note.id) { mutableStateOf(note.header) }
+    val latest by rememberUpdatedState(name)
+    fun keep(s: String) {
+        val now = NotesStore.get(note.id) ?: return
+        // the topic's own name needs no keeping; an empty name goes back to it
+        val t = s.trim().let { if (it == Topics.title(now.topic) && now.topic.isNotEmpty()) "" else it }
+        if (t != now.title) NotesStore.update(note.id) { it.copy(title = t) }
+    }
+    LaunchedEffect(name) { delay(500); keep(name) }
+    DisposableEffect(note.id) { onDispose { keep(latest) } }
+    BasicTextField(
+        name, { name = it }, singleLine = true,
+        textStyle = TextStyle(fontFamily = Grotesk, fontWeight = FontWeight.Medium, fontSize = 28.sp, color = n.display),
+        cursorBrush = SolidColor(n.display),
+        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 6.dp),
+    )
+}
+
 /** The note shown formatted, with tickable square boxes. */
 @Composable
-fun NoteView(text: String, onToggle: (Int) -> Unit, onTapLine: (Int) -> Unit, modifier: Modifier = Modifier, folded: Boolean = false) {
+fun NoteView(text: String, onToggle: (Int) -> Unit, onTapLine: (Int) -> Unit, modifier: Modifier = Modifier, folded: Boolean = false,
+             note: io.anit.desknotes.data.Note? = null) {
     val n = LocalN.current
     val ink = n.primary
     val faded = n.disabled
@@ -238,7 +268,7 @@ fun NoteView(text: String, onToggle: (Int) -> Unit, onTapLine: (Int) -> Unit, mo
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (io.anit.desknotes.data.TaskAI.isTask(l)) {
-                    Box(Modifier.padding(top = 3.dp)) { TaskLabel(l.plain) }
+                    Box(Modifier.padding(top = 3.dp)) { TaskLabel(l.plain, note = note, line = i) }
                 }
             }
         }

@@ -99,7 +99,7 @@ class WidgetConfigActivity : ComponentActivity() {
                                     .background(if (on) n.display else Color.Transparent)
                                     .border(1.dp, if (on) n.display else n.borderStrong, CircleShape))
                                 Spacer(Modifier.width(12.dp))
-                                Text(note.title, fontFamily = Grotesk, fontSize = 16.sp,
+                                Text(note.header, fontFamily = Grotesk, fontSize = 16.sp,
                                     color = if (on) n.display else n.primary, maxLines = 1,
                                     overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                 Text(if (note.section == "work") "WORK" else "PERSONAL", style = label(n.disabled))

@@ -34,7 +34,8 @@ from richtext import RichEditor, md_to_plain, plain_to_md  # noqa: E402
 from icons import icon_image  # noqa: E402
 from sync import Sync, fingerprint, now_ms  # noqa: E402
 from tags import Tags, CATEGORIES, task_text  # noqa: E402
-from brief import brief_line, done_brief, note_title  # noqa: E402
+from brief import brief_line, done_brief, first_open, note_title  # noqa: E402
+import topics  # noqa: E402
 
 APP_ID = "io.anit.DeskNotes"
 DATA_DIR = os.path.join(GLib.get_user_data_dir(), "desknotes")
@@ -164,7 +165,16 @@ def note_heads(note, label_of):
     text = note.get("text", "")
     if note.get("format") != "md":
         text = plain_to_md(text)
+    if (note.get("title") or "").strip():
+        return note["title"].strip(), first_open(text)
+    if note.get("topic"):
+        return topics.title(note["topic"]), first_open(text)
     return note_title(text, label_of)
+
+
+def note_order(note):
+    """Where a note stands in the list: higher = nearer the top."""
+    return int(note.get("rank") or 0) or int(float(note.get("created") or 0) * 1000) * 1000
 
 
 def flat_button(label, tip):
@@ -293,10 +303,36 @@ class Store:
                 "on_top": False, "all_workspaces": False,
                 "hidden": False, "created": time.time(),
                 "format": "md", "zoom": 1.0, "toolbar": True,
-                "section": section, "updated": now_ms()}
+                "section": section, "updated": now_ms(),
+                "rank": now_ms() * 1000,
+                "fresh": True}       # to be sorted by the phone once it is closed
         self.notes[nid] = note
         self.changed()
         return note
+
+    def to_top(self, nid):
+        """You just worked on it: up it goes."""
+        self.notes[nid]["rank"] = now_ms() * 1000
+        self.changed()
+
+    def arrange(self, ids, moved):
+        """You dragged `moved` to its place in `ids` (one section, top to bottom)."""
+        i = ids.index(moved)
+        above = note_order(self.notes[ids[i - 1]]) if i else None
+        below = note_order(self.notes[ids[i + 1]]) if i + 1 < len(ids) else None
+        if above is None:
+            rank = max(now_ms() * 1000, (below or 0) + 1000)
+        elif below is None:
+            rank = above - 1000
+        else:
+            rank = below + (above - below) // 2
+        if (above is None or rank < above) and (below is None or rank > below):
+            self.notes[moved]["rank"] = rank
+        else:       # no room between the two: number the whole section again
+            top = now_ms() * 1000
+            for k, nid in enumerate(ids):
+                self.notes[nid]["rank"] = top - k * 1000
+        self.changed()
 
     def delete(self, nid):
         note = self.notes.pop(nid, None)
@@ -461,6 +497,8 @@ class NoteWindow(Gtk.Window):
 
         self.connect("configure-event", self._on_configure)
         self.connect("key-press-event", self._on_key)
+        self._seen_text = note.get("text", "")
+        self.connect("focus-out-event", self._on_leave)
         # Alt+F4 or similar: hide instead of destroying
         self.connect("delete-event", self._on_delete_event)
 
@@ -513,7 +551,9 @@ class NoteWindow(Gtk.Window):
     def _update_done_bar(self):
         """One line "DONE 08"; while folded, also a brief of what was done."""
         n, folded = self.editor.done_count, self.editor.fold_done
-        brief = done_brief(self.editor.to_markdown(), self.app.tags.label) if n and folded else []
+        topic = self.note.get("topic")
+        brief = done_brief(self.editor.to_markdown(), (lambda t: topic) if topic
+                           else self.app.tags.label) if n and folded else []
         look = (n, folded, brief, palette()["secondary"])
         if look == self._done_look:
             return
@@ -594,8 +634,10 @@ class NoteWindow(Gtk.Window):
             text = task_text(md)
             if not text:
                 continue
-            label = tags.label(text)
-            if not label and i != self._hover_line:
+            topic = self.note.get("topic") or ""
+            label = topic or tags.label(text)
+            # a topic note says it in its name: there the label only shows on hover
+            if (topic or not label) and i != self._hover_line:
                 continue
             shown = label or "+"
             start = buf.get_iter_at_line(i)
@@ -651,16 +693,18 @@ class NoteWindow(Gtk.Window):
         pop.set_pointing_to(rect)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         box.set_border_width(4)
-        for c in CATEGORIES + [""]:
+        for c in CATEGORIES + [topics.OTHER if self.note.get("topic") else ""]:
             b = Gtk.ModelButton(text=(c or "NO LABEL") + ("  ✓" if c == current else ""))
-            b.connect("clicked", lambda _b, c=c: self.app.set_task_label(text, c))
+            b.connect("clicked", lambda _b, c=c: self.app.set_task_label(text, c, self.note))
             box.pack_start(b, False, False, 0)
         pop.add(box)
         pop.show_all()
         pop.popup()
 
     def _update_tag(self):
-        self.tag.set_text(SECTION_NAMES.get(self.note.get("section"), "Work").upper())
+        name = (self.note.get("title") or "").strip() or self.note.get("topic") \
+            or SECTION_NAMES.get(self.note.get("section"), "Work")
+        self.tag.set_text(name.upper()[:24])
 
     def _update_pin_look(self):
         on = self.note.get("on_top") or self.note.get("all_workspaces")
@@ -710,8 +754,10 @@ class NoteWindow(Gtk.Window):
             buf = self.textview.get_buffer()
             buf.place_cursor(buf.get_iter_at_offset(min(pos, buf.get_char_count())))
             ed._snapshot()
+        self._seen_text = md
         self._update_tag()
         self._update_title()
+        self.textview.queue_draw()
 
     def _on_commit(self, md):
         changed = (self.note.get("text") != md or self.note.get("format") != "md"
@@ -807,6 +853,14 @@ class NoteWindow(Gtk.Window):
         if ctrl and event.keyval in (Gdk.KEY_n, Gdk.KEY_N):
             self.app.create_note(near=self)
             return True
+        return False
+
+    def _on_leave(self, *_):
+        """Done typing here: a changed note goes to the top of the list."""
+        self.editor.flush()
+        if self.note.get("text", "") != self._seen_text and self.note["id"] in self.app.store.notes:
+            self._seen_text = self.note.get("text", "")
+            self.app.store.to_top(self.note["id"])
         return False
 
     def _on_delete_event(self, *_):
@@ -936,6 +990,7 @@ class ManagerWindow(Gtk.ApplicationWindow):
 
         self.connect("delete-event", self._on_close)   # closing only hides
         self._refresh_pending = None
+        self._dragging = False
         self.refresh()
         box.show_all()
 
@@ -971,7 +1026,9 @@ class ManagerWindow(Gtk.ApplicationWindow):
         return False
 
     def refresh(self):
-        notes_all = list(self.app.store.notes.values())
+        if self._dragging:
+            return self.schedule_refresh()
+        notes_all = sorted(self.app.store.notes.values(), key=note_order, reverse=True)
         self.count.set_text(f"{len(notes_all):02d}")
         open_tasks = sum(t - d for d, t in map(task_count, notes_all))
         self.open_label.set_text("1 OPEN TASK" if open_tasks == 1 else f"{open_tasks} OPEN TASKS")
@@ -987,7 +1044,7 @@ class ManagerWindow(Gtk.ApplicationWindow):
                 t = task_text(line)
                 if not t:
                     continue
-                lab = tags.label(t)
+                lab = n.get("topic") or tags.label(t)
                 if lab:
                     labs.add(lab)
                     if not line.lstrip().lower().startswith("- [x]"):
@@ -998,7 +1055,7 @@ class ManagerWindow(Gtk.ApplicationWindow):
         if self.tag_filter and self.tag_filter not in counts and \
                 not any(self.tag_filter in v for v in labelled.values()):
             self.tag_filter = None
-        for lab in CATEGORIES:
+        for lab in CATEGORIES + [topics.OTHER]:
             if lab not in counts and not any(lab in v for v in labelled.values()):
                 continue
             b = Gtk.Button(label=f"{lab} {counts.get(lab, 0)}")
@@ -1059,7 +1116,10 @@ class ManagerWindow(Gtk.ApplicationWindow):
     def _make_row(self, note):
         row = Gtk.ListBoxRow()
         row.note_id = note["id"]
-        row.set_tooltip_text("Click to show this note")
+        row.set_tooltip_text("Click to show · drag to arrange · right-click to rename")
+        row.connect("button-press-event", self._on_row_press, note["id"])
+        if not self.search.get_text().strip() and not self.tag_filter:
+            self._make_draggable(row, note["id"])
         if note.get("hidden"):
             row.get_style_context().add_class("dn-hidden-note")
         h = Gtk.Box(spacing=8)
@@ -1097,6 +1157,60 @@ class ManagerWindow(Gtk.ApplicationWindow):
         h.pack_start(self._icon_button("trash", "Delete this note",
                                        self._on_delete, note["id"]), False, False, 0)
         return row
+
+    # -- drag a note to another place in its section
+    _TARGET = [Gtk.TargetEntry.new("application/x-desknote", Gtk.TargetFlags.SAME_APP, 0)]
+
+    def _make_draggable(self, row, nid):
+        row.drag_source_set(Gdk.ModifierType.BUTTON1_MASK, self._TARGET, Gdk.DragAction.MOVE)
+        row.drag_dest_set(Gtk.DestDefaults.ALL, self._TARGET, Gdk.DragAction.MOVE)
+        row.connect("drag-begin", lambda *_: setattr(self, "_dragging", True))
+        row.connect("drag-end", self._on_drag_end)
+        row.connect("drag-data-get", lambda _r, _c, data, _i, _t: data.set(data.get_target(), 8, nid.encode()))
+        row.connect("drag-data-received", lambda r, _c, _x, y, data, _i, _t: self._dropped(
+            data.get_data().decode(), nid, y > r.get_allocated_height() / 2))
+
+    def _on_drag_end(self, *_):
+        self._dragging = False
+        self.schedule_refresh()
+
+    def _dropped(self, moved, onto, after):
+        notes = self.app.store.notes
+        if moved == onto or moved not in notes or onto not in notes:
+            return
+        section = notes[onto].get("section")
+        notes[moved]["section"] = section        # dropped in the other section: it moves there
+        ids = [n["id"] for n in sorted(notes.values(), key=note_order, reverse=True)
+               if n.get("section") == section and n["id"] != moved]
+        ids.insert(ids.index(onto) + (1 if after else 0), moved)
+        self.app.store.arrange(ids, moved)
+
+    # -- right-click: give a note another name
+    def _on_row_press(self, row, ev, nid):
+        note = self.app.store.notes.get(nid)
+        if ev.button != 3 or note is None:
+            return False
+        pop = Gtk.Popover.new(row)
+        pop.get_style_context().add_class("dn-pop")
+        e = Gtk.Entry()
+        e.set_text(note_heads(note, self.app.tags.label)[0])
+        e.set_width_chars(26)
+
+        def done(*_):
+            name = e.get_text().strip()
+            if name == topics.title(note.get("topic") or ""):
+                name = ""                        # the topic's own name needs no keeping
+            pop.popdown()
+            self.app.rename_note(nid, name)
+        e.connect("activate", done)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        box.set_border_width(10)
+        box.pack_start(Gtk.Label(label="NAME (ENTER TO KEEP)", xalign=0), False, False, 0)
+        box.pack_start(e, False, False, 0)
+        pop.add(box)
+        pop.show_all()
+        pop.popup()
+        return True
 
     def _new_note_menu(self, btn):
         pop = Gtk.Popover.new(btn)
@@ -1336,11 +1450,50 @@ class DeskNotesApp(Gtk.Application):
     def do_activate(self):
         self.show_manager()
 
-    def set_task_label(self, text, label):
-        """You picked a label by hand: remember it, tell the phone, redraw."""
-        self.tags.correct(text, label)
+    def rename_note(self, nid, name):
+        note = self.store.notes.get(nid)
+        if note is None or (note.get("title") or "") == name:
+            return
+        note["title"] = name
+        if nid in self.windows:
+            self.windows[nid]._update_title()
+            self.windows[nid]._update_tag()
+        self.store.changed()
+
+    def set_task_label(self, text, label, note=None):
+        """You picked a label by hand: remember it, tell the phone, redraw. In
+        a topic note the point also moves to the note for that topic."""
+        if label != topics.OTHER:
+            self.tags.correct(text, label)
+        if note is not None and note.get("topic") and label != note["topic"]:
+            self.move_point(note, text, label)
         self._labels_changed()
         self._edited()
+
+    def move_point(self, note, text, topic):
+        self._flush_editor(note["id"])
+        lines = note.get("text", "").split("\n")
+        at = next((i for i, l in enumerate(lines) if task_text(l) == text), -1)
+        got = topics.take(note.get("text", ""), at)
+        if not got:
+            return
+        rest, block = got
+        others = sorted((n for n in self.store.notes.values() if n is not note), key=note_order, reverse=True)
+        to = topics.home(others, note.get("section"), topic)
+        if to is None:
+            to = self.store.new_note(section=note.get("section", "work"))
+            to.pop("fresh", None)
+            to.update({"topic": topic, "hidden": True})
+        self._flush_editor(to["id"])
+        to["text"] = topics.add(to.get("text", ""), [block])
+        to["rank"] = now_ms() * 1000
+        note["text"] = rest
+        for n in (to, note):
+            if n["id"] in self.windows:
+                self.windows[n["id"]].load_remote()
+        self.store.changed()
+        if not rest.strip():
+            self.delete_note(note["id"])
 
     def _labels_changed(self):
         for w in self.windows.values():
@@ -1431,6 +1584,7 @@ class DeskNotesApp(Gtk.Application):
         if note is None:
             return
         note["hidden"] = False
+        note.pop("inbox", None)          # open again: not to be sorted yet
         win = self._window_for(nid)
         if focus or not win.get_visible():
             win.reveal()
@@ -1440,12 +1594,20 @@ class DeskNotesApp(Gtk.Application):
         note = self.store.notes.get(nid)
         if note is None:
             return
-        note["hidden"] = True
+        self._closed(note)
         win = self.windows.get(nid)
         if win is not None:
             win.hide()
         self.store.changed()
         self.maybe_quit()
+
+    def _closed(self, note):
+        """Off the screen. A new note now waits for the phone to sort it."""
+        self._flush_editor(note["id"])
+        note["hidden"] = True
+        if note.pop("fresh", None) and note.get("text", "").strip() and self.sync.signed_in \
+                and not note.get("topic") and not note.get("title"):
+            note["inbox"] = True
 
     def show_all_notes(self, raise_them=False):
         for nid in list(self.store.notes):
@@ -1453,8 +1615,7 @@ class DeskNotesApp(Gtk.Application):
 
     def hide_all_notes(self):
         for nid in list(self.store.notes):
-            note = self.store.notes[nid]
-            note["hidden"] = True
+            self._closed(self.store.notes[nid])
             win = self.windows.get(nid)
             if win is not None:
                 win.hide()
