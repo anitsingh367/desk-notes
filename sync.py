@@ -18,9 +18,11 @@ notes runs on the GTK main thread.
 import hashlib
 import json
 import os
+import re
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from gi.repository import GLib
@@ -58,6 +60,26 @@ class SyncError(Exception):
     pass
 
 
+def _set_password(password, token):
+    try:
+        _request("PUT", "/auth/v1/user", {"password": password}, token=token)
+    except SyncError as e:
+        if "different from the old" not in str(e):     # it already is the password: fine
+            raise
+
+
+def read_link(text):
+    """What a pasted password email link holds: ("hash", token) from the link
+    itself, or ("session", access, refresh) from the page it opens."""
+    def part(name):
+        m = re.search(r"(?:^|[?&#\s])" + name + r"=([^&#\s\"'<>]+)", text.replace("&amp;", "&"))
+        return urllib.parse.unquote(m.group(1)) if m else ""
+    if part("access_token") and part("refresh_token"):
+        return "session", part("access_token"), part("refresh_token")
+    token = part("token_hash") or part("token")
+    return ("hash", token) if token else None
+
+
 def _request(method, path, body=None, token=None, headers=None, timeout=20):
     req = urllib.request.Request(SUPABASE_URL + path, method=method)
     req.add_header("apikey", SUPABASE_KEY)
@@ -89,6 +111,7 @@ class Sync:
         self.state = {"email": None, "user_id": None, "refresh": None,
                       "cursor": None, "labels_cursor": None, "synced": {}, "deletes": {}}
         self._token = None
+        self._recovered = None
         self._token_until = 0
         self._busy = False
         self._again = False
@@ -162,6 +185,56 @@ class Sync:
             err = work()
             GLib.idle_add(lambda: (done(err), False)[1])
         threading.Thread(target=run, daemon=True).start()
+
+    # -- forgotten or new password
+    def _in_background(self, work, done):
+        def run():
+            try:
+                err = work()
+            except SyncError as e:
+                err = str(e)
+            GLib.idle_add(lambda: (done(err), False)[1])
+        threading.Thread(target=run, daemon=True).start()
+
+    def forgot(self, email, done):
+        """Sends the email with the reset link."""
+        def work():
+            _request("POST", "/auth/v1/recover", {"email": email})
+        self._in_background(work, done)
+
+    def reset(self, link, password, done):
+        """Sets a new password with the link from that email, and signs in."""
+        def work():
+            r = self._recovered      # the link works once: keep what it gave for a second try
+            if r is None:
+                got = read_link(link)
+                if got is None:
+                    return "That isn't the link. Copy the whole link from the email."
+                if got[0] == "hash":
+                    r = _request("POST", "/auth/v1/verify", {"type": "recovery", "token_hash": got[1]})
+                else:
+                    r = {"access_token": got[1], "refresh_token": got[2],
+                         "user": _request("GET", "/auth/v1/user", token=got[1])}
+                self._recovered = r
+            _set_password(password, r["access_token"])
+            self._recovered = None
+            GLib.idle_add(self._signed_in, r, r["user"]["email"])
+        self._in_background(work, done)
+
+    def change_password(self, password, done):
+        """A new password while signed in."""
+        def work():
+            for _ in range(40):          # let a running sync finish first
+                if not self._busy:
+                    break
+                time.sleep(0.25)
+            job = {"refresh": self.state["refresh"]}
+            token = self._auth(job)
+            if job.get("new_refresh"):
+                self.state["refresh"] = job["new_refresh"]
+                self._save()
+            _set_password(password, token)
+        self._in_background(work, done)
 
     def _signed_in(self, r, email):
         self.state.update({"email": email, "user_id": r["user"]["id"],

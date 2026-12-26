@@ -2,6 +2,8 @@ package io.anit.desknotes.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -393,6 +395,9 @@ private fun SyncDialog(onClose: () -> Unit) {
     var message by remember { mutableStateOf("") }
     var working by remember { mutableStateOf(false) }
 
+    var newPassword by remember { mutableStateOf(false) }
+    if (newPassword) { PasswordDialog(signedIn, email, onClose); return }
+
     if (signedIn != null) {
         NDialog(
             title = "Sync",
@@ -404,6 +409,8 @@ private fun SyncDialog(onClose: () -> Unit) {
                 Text("Signed in as $signedIn", fontFamily = Grotesk, color = n.primary)
                 Spacer(Modifier.height(8.dp))
                 Text("[" + status.uppercase() + "]", style = label(n.secondary))
+                Text("NEW PASSWORD", style = label(n.display),
+                    modifier = Modifier.padding(top = 8.dp).clip(CircleShape).clickable { newPassword = true }.padding(vertical = 14.dp))
             }
         }
         return
@@ -434,6 +441,59 @@ private fun SyncDialog(onClose: () -> Unit) {
                 fontFamily = Grotesk, fontSize = 14.sp, color = n.secondary)
             NField("Email", email, { email = it }, email = true)
             NField("Password", password, { password = it }, password = true)
+            Text("FORGOT PASSWORD?", style = label(n.display),
+                modifier = Modifier.clip(CircleShape).clickable { newPassword = true }.padding(vertical = 8.dp))
+            if (message.isNotEmpty()) Text(message, fontFamily = Grotesk, fontSize = 14.sp, color = n.primary)
+        }
+    }
+}
+
+/** A new password: at once while signed in, else with an emailed link. */
+@Composable
+private fun PasswordDialog(signedIn: String?, startEmail: String, onClose: () -> Unit) {
+    val n = LocalN.current
+    val scope = rememberCoroutineScope()
+    // signing in happens inside this dialog, so it keeps the way it was opened
+    val known = remember { signedIn }
+    var email by remember { mutableStateOf(startEmail) }
+    var link by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+    var working by remember { mutableStateOf(false) }
+
+    fun run(busy: String, ok: String?, work: suspend () -> String?) {
+        working = true; message = busy
+        scope.launch {
+            val err = work()
+            working = false
+            if (err == null && ok == null) onClose() else message = err ?: ok!!
+        }
+    }
+    NDialog(
+        title = "New password",
+        onDismiss = { if (!working) onClose() },
+        confirm = {
+            NPill("Save password", {
+                if (password.length < 6) message = "The new password needs 6 or more characters."
+                else run("[WORKING…]", null) { if (known != null) Sync.changePassword(password) else Sync.reset(link, password) }
+            }, primary = true, small = true, enabled = !working)
+        },
+        dismiss = { NPill("Cancel", onClose, small = true, enabled = !working) },
+    ) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (known != null) Text("For $known. Your other devices then need the new password too.",
+                fontFamily = Grotesk, fontSize = 14.sp, color = n.secondary)
+            else {
+                Text("1. Get an email with a link.\n2. Don't open the link: hold it, copy it and paste it below.\n3. Choose a new password.",
+                    fontFamily = Grotesk, fontSize = 14.sp, color = n.secondary)
+                NField("Email", email, { email = it }, email = true)
+                NPill("Send email", {
+                    if ('@' !in email) message = "Type your email first."
+                    else run("[SENDING…]", "If that email has an account, the link is on its way. Check spam too.") { Sync.forgot(email.trim()) }
+                }, small = true, enabled = !working)
+                NField("Link from the email", link, { link = it })
+            }
+            NField("New password", password, { password = it })
             if (message.isNotEmpty()) Text(message, fontFamily = Grotesk, fontSize = 14.sp, color = n.primary)
         }
     }

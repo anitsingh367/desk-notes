@@ -1259,6 +1259,7 @@ class ManagerWindow(Gtk.ApplicationWindow):
             st.get_style_context().add_class("dn-label")
             area.pack_start(st, False, False, 0)
             self._dialog_button(dlg, "Sign out", 1)
+            self._dialog_button(dlg, "New password", 3)
             self._dialog_button(dlg, "Close", Gtk.ResponseType.CLOSE)
             self._dialog_button(dlg, "Sync now", 2, primary=True)
             dlg.show_all()
@@ -1268,6 +1269,8 @@ class ManagerWindow(Gtk.ApplicationWindow):
                 sync.sign_out()
             elif resp == 2:
                 sync.kick()
+            elif resp == 3:
+                self._password_dialog(sync.email or "", signed_in=True)
             return
 
         info = Gtk.Label(xalign=0)
@@ -1289,6 +1292,11 @@ class ManagerWindow(Gtk.ApplicationWindow):
             else:
                 email = e
             area.pack_start(e, False, False, 0)
+        forgot = Gtk.Button(label="Forgot password?")
+        forgot.set_relief(Gtk.ReliefStyle.NONE)
+        forgot.set_halign(Gtk.Align.START)
+        forgot.connect("clicked", lambda *_: (self._password_dialog(email.get_text().strip()), dlg.destroy()))
+        area.pack_start(forgot, False, False, 0)
         msg = Gtk.Label(xalign=0)
         msg.set_line_wrap(True)
         msg.set_max_width_chars(42)
@@ -1321,6 +1329,91 @@ class ManagerWindow(Gtk.ApplicationWindow):
                     dlg.destroy()
             sync.sign_in(e, p, resp == 1, done)
         dlg.connect("response", on_response)
+
+    def _password_dialog(self, email, signed_in=False):
+        """A new password: at once while signed in, else with an emailed link."""
+        sync = self.app.sync
+        dlg, area = self._dialog("New password")
+
+        def text(s, muted=True):
+            l = Gtk.Label(label=s, xalign=0)
+            l.set_line_wrap(True)
+            l.set_max_width_chars(42)
+            if muted:
+                l.get_style_context().add_class("dn-muted")
+            area.pack_start(l, False, False, 0)
+            return l
+
+        def field(name, value=""):
+            l = Gtk.Label(label=name, xalign=0)
+            l.get_style_context().add_class("dn-label")
+            e = Gtk.Entry()
+            e.set_text(value)
+            e.set_width_chars(36)
+            area.pack_start(l, False, False, 0)
+            area.pack_start(e, False, False, 0)
+            return e
+
+        mail = link = None
+        if signed_in:
+            text("For " + email + ". Your other devices then need the new password too.")
+        else:
+            text("1. Get an email with a link. 2. Don't open the link: right-click it, copy it "
+                 "and paste it below. 3. Choose a new password.")
+            mail = field("EMAIL", email)
+            send = Gtk.Button(label="SEND EMAIL")
+            send.get_style_context().add_class("dn-pill")
+            send.set_halign(Gtk.Align.START)
+            area.pack_start(send, False, False, 0)
+            link = field("LINK FROM THE EMAIL")
+        pw = field("NEW PASSWORD (6 OR MORE CHARACTERS)")
+        msg = text("", muted=False)
+        self._dialog_button(dlg, "Cancel", Gtk.ResponseType.CANCEL)
+        save = self._dialog_button(dlg, "Save password", 1, primary=True)
+        alive = [True]
+        dlg.connect("destroy", lambda *_: alive.__setitem__(0, False))
+
+        if not signed_in:
+            def sent(err):
+                if alive[0]:
+                    send.set_sensitive(True)
+                    msg.set_text(err or "If that email has an account, the link is on its way. Check spam too.")
+
+            def on_send(*_):
+                e = mail.get_text().strip()
+                if "@" not in e:
+                    msg.set_text("Type your email first.")
+                    return
+                send.set_sensitive(False)
+                msg.set_text("[SENDING…]")
+                sync.forgot(e, sent)
+            send.connect("clicked", on_send)
+
+        def on_response(_d, resp):
+            if resp != 1:
+                dlg.destroy()
+                return
+            p = pw.get_text()
+            if len(p) < 6:
+                msg.set_text("The new password needs 6 or more characters.")
+                return
+            save.set_sensitive(False)
+            msg.set_text("[WORKING…]")
+
+            def done(err):
+                if not alive[0]:
+                    return
+                save.set_sensitive(True)
+                if err:
+                    msg.set_text(err)
+                else:
+                    dlg.destroy()
+            if signed_in:
+                sync.change_password(p, done)
+            else:
+                sync.reset(link.get_text(), p, done)
+        dlg.connect("response", on_response)
+        dlg.show_all()
 
     # ----------------------------------------------------------- actions --
     def _on_row_activated(self, listbox, row):

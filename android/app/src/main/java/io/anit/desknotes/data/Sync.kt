@@ -139,22 +139,83 @@ object Sync {
                 }
                 request("POST", "/auth/v1/token?grant_type=password", body.toString(), null) as JSONObject
             } ?: return "Account made. Open the email from Supabase, tap the link, then sign in here."
-            token = r.getString("access_token")
-            tokenUntil = System.currentTimeMillis() + (r.optLong("expires_in", 3600) - 60) * 1000
-            prefs.edit()
-                .putString("email", email)
-                .putString("user_id", r.getJSONObject("user").getString("id"))
-                .putString("refresh", r.getString("refresh_token"))
-                .remove("cursor").remove("labels_cursor").putString("synced", "{}").putString("deletes", "{}")
-                .apply()
-            TaskAI.resetPushed()
-            _email.value = email
-            _status.value = "Signed in"
-            kick()
+            entered(r, email)
             null
         } catch (e: SyncError) {
             e.message
         }
+    }
+
+    // ---------------------------------------- forgotten or new password --
+    /** What a pasted password email link holds: [token] from the link itself,
+     *  or [access, refresh] from the page it opens; empty = not that link. */
+    fun readLink(text: String): List<String> {
+        fun part(name: String) = Regex("(?:^|[?&#\\s])$name=([^&#\\s\"'<>]+)").find(text.replace("&amp;", "&"))
+            ?.groupValues?.get(1)?.let { java.net.URLDecoder.decode(it.replace("+", "%2B"), "UTF-8") } ?: ""
+        val access = part("access_token"); val refresh = part("refresh_token")
+        if (access.isNotEmpty() && refresh.isNotEmpty()) return listOf(access, refresh)
+        return listOf(part("token_hash").ifEmpty { part("token") }).filter { it.isNotEmpty() }
+    }
+
+    private fun setPassword(password: String, token: String) {
+        try {
+            request("PUT", "/auth/v1/user", JSONObject().put("password", password).toString(), token)
+        } catch (e: SyncError) {
+            if (e.message?.contains("different from the old") != true) throw e   // it already is the password: fine
+        }
+    }
+
+    /** Sends the email with the reset link. Null when sent, or a message. */
+    suspend fun forgot(email: String): String? = try {
+        withContext(Dispatchers.IO) { request("POST", "/auth/v1/recover", JSONObject().put("email", email).toString(), null) }
+        null
+    } catch (e: SyncError) { e.message }
+
+    private var recovered: JSONObject? = null      // the link works once: kept for a second try
+
+    /** Sets a new password with the link from that email, and signs in. */
+    suspend fun reset(link: String, password: String): String? = try {
+        val got = readLink(link)
+        if (recovered == null && got.isEmpty()) "That isn't the link. Copy the whole link from the email."
+        else {
+            val r = withContext(Dispatchers.IO) {
+                val s = recovered ?: if (got.size == 1)
+                    request("POST", "/auth/v1/verify", JSONObject().put("type", "recovery").put("token_hash", got[0]).toString(), null) as JSONObject
+                else JSONObject().put("access_token", got[0]).put("refresh_token", got[1])
+                    .put("user", request("GET", "/auth/v1/user", null, got[0]) as JSONObject)
+                recovered = s
+                setPassword(password, s.getString("access_token"))
+                recovered = null
+                s
+            }
+            entered(r, r.getJSONObject("user").getString("email"))
+            null
+        }
+    } catch (e: SyncError) { e.message }
+
+    /** A new password while signed in. */
+    suspend fun changePassword(password: String): String? {
+        runOnce()       // makes sure the sign-in is fresh
+        val t = token?.takeIf { System.currentTimeMillis() < tokenUntil } ?: return "No connection. Try again."
+        return try {
+            withContext(Dispatchers.IO) { setPassword(password, t) }
+            null
+        } catch (e: SyncError) { e.message }
+    }
+
+    private fun entered(r: JSONObject, email: String) {
+        token = r.getString("access_token")
+        tokenUntil = System.currentTimeMillis() + (r.optLong("expires_in", 3600) - 60) * 1000
+        prefs.edit()
+            .putString("email", email)
+            .putString("user_id", r.getJSONObject("user").getString("id"))
+            .putString("refresh", r.getString("refresh_token"))
+            .remove("cursor").remove("labels_cursor").putString("synced", "{}").putString("deletes", "{}")
+            .apply()
+        TaskAI.resetPushed()
+        _email.value = email
+        _status.value = "Signed in"
+        kick()
     }
 
     fun signOut() {
