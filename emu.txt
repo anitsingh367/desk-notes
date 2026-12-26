@@ -1,0 +1,22 @@
+trial/notes.json: 1 file pushed, 0 skipped. 11.8 MB/s (2853 bytes in 0.000s)
+/tmp/edge.xml: 1 file pushed, 0 skipped. 1.8 MB/s (151 bytes in 0.000s)
+Starting: Intent { cmp=io.anit.desknotes/.MainActivity }
+tap Close app: 70 1174 1010 1300
+start personal ['bake', 'goa', 'shop/SHOPPING', 'week', 'mix', 'tiny/MUSIC', 'house/HOME']
+start work ['w1', 'w2/TECH']
+start ui {'collapsed': []}
+name="labels">{&quot;renew the domain name&quot;:&quot;TECH&quot;,&quot;oat milk&quot;:&quot;SHOPPING&quot;,&quot;rolling pin&quot;:&quot;SHOPPING&quot;,&quot;learn two chords on the guitar&quot;:&quot;MUSIC&quot;,&quot;fix the tap&quot;:&quot;HOME&quot;,&quot;mop the floor&quot;:&quot;HOME&quot;,&quot;change the light bulb&quot;:&quot;HOME&quot;,&quot;hang the curtains&quot;:&quot;HOME&quot;,&quot;print the new menu cards&quot;:&quot;BUSINESS&quot;,&quot;reply to the two customer reviews&quot;:&quot;BUSINESS&quot;,&quot;fix the oven timer&quot;:&quot;HOME&quot;,&quot;record a reel of the croissants&quot;:&quot;CONTENT&quot;,&quot;buy paper bags&quot;:&quot;SHOPPING&quot;,&quot;hire a cashier for weekends&quot;:&quot;BUSINESS&quot;,&quot;book the hotel&quot;:&quot;TRAVEL&quot;,&quot;pay the water bill&quot;:&quot;MONEY&quot;,&quot;close the old savings account&quot;:&quot;MONEY&quot;,&quot;edit the croissant reel&quot;:&quot;CONTENT&quot;,&quot;write three hooks for reels&quot;:&quot;CONTENT&quot;,&quot;wipe the shelf&quot;:&quot;SHOPPING&quot;,&quot;send the draft&quot;:&quot;&quot;,&quot;prepare slides&quot;:&quot;&quot;,&quot;order flour from the supplier&quot;:&quot;BUSINESS&quot;,&quot;raise the price of the sourdough&quot;:&quot;&quot;,&quot;book the stall for the spring fair&quot;:&quot;EVENTS&quot;,&quot;call the landlord about the shutter&quot;:&quot;&quot;,&quot;pay the gas bill&quot;:&quot;MONEY&quot;,&quot;clean the coffee machine&quot;:&quot;&quot;,&quot;send the invoice to the cafe&quot;:&quot;&quot;,&quot;paint the front door&quot;:&quot;ART&quot;,&quot;order new aprons&quot;:&quot;&quot;,&quot;test the gluten free loaf&quot;:&quot;&quot;,&quot;update the website photos&quot;:&quot;&quot;,&quot;renew the food licence&quot;:&quot;BUSINESS&quot;,&quot;train the new helper&quot;:&quot;HEALTH&quot;,&quot;repair the display shelf&quot;:&quot;HOME&quot;,&quot;collect the parcel&quot;:&quot;&quot;,&quot;there should be a small sign near the till that tells people about the loyalty card. ask them at the counter.&quot;:&quot;&quot;,&quot;update opening hours&quot;:&quot;BUSINESS&quot;,&quot;pack sunscreen&quot;:&quot;SHOPPING&quot;,&quot;check the tram times&quot;:&quot;&quot;,&quot;print tickets&quot;:&quot;TRAVEL&quot;,&quot;find a surf class&quot;:&quot;STUDY&quot;,&quot;weekly plan&quot;:&quot;CONTENT&quot;,&quot;phase one&quot;:&quot;BUSINESS&quot;,&quot;ask marta&quot;:&quot;&quot;,&quot;read a novel&quot;:&quot;STUDY&quot;,&quot;practice interview answers&quot;:&quot;CAREER&quot;}
+Starting: Intent { cmp=io.anit.desknotes/.MainActivity (has extras) }
+Warning: Activity not started, intent has been delivered to currently running top-most instance.
+tap SHOW ALL: 846 369 1027 485
+tap SHOW LESS: 828 369 1027 485
+tap \[AI : 531 152 707 278
+tap DOWNLOAD: 577 1682 865 1724
+model -rw------- 1 u0_a209 u0_a209 383647744 2026-12-26 17:25 writer.litertlm
+Starting: Intent { cmp=io.anit.desknotes/.MainActivity (has extras) }
+Warning: Activity not started, intent has been delivered to currently running top-most instance.
+tap SHOW ALL: 846 369 1027 485
+tap SHOW LESS: 828 369 1027 485
+tap DONE 21: 111 411 245 453
+tap DONE 21: 111 411 245 453
+12-26 17:25:42.736  4619  4634 I DeskNotesAI: loaded in 1021 ms, peak 422 MB
