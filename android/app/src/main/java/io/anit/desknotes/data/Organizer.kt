@@ -87,15 +87,15 @@ object Organizer {
             Sync.now()      // start from the newest version of every note
             repeat(3) {
                 val now = ids.filter { id -> NotesStore.get(id) != null && id !in openNotes }
-                val points = now.flatMap { Organize.points(NotesStore.get(it)!!).orEmpty() }.map { Organize.plain(it) }
+                val points = now.flatMap { Organize.points(NotesStore.get(it)!!).orEmpty() }
                 TaskAI.know(points)
                 // from here on nothing waits, so no typing can get in between
                 val notes = NotesStore.notes.value
                 val still = now.filter { id -> id !in openNotes && notes.any { it.id == id } }
-                val again = still.flatMap { Organize.points(notes.first { n -> n.id == it }).orEmpty() }.map { Organize.plain(it) }
+                val again = still.flatMap { Organize.points(notes.first { n -> n.id == it }).orEmpty() }
                 if (!TaskAI.knows(again)) return@repeat        // changed meanwhile: look again
                 if (still.isEmpty()) return@withLock
-                val plan = Organize.plan(notes, still, System.currentTimeMillis(), TaskAI::topicOf)
+                val plan = Organize.plan(notes, still, System.currentTimeMillis(), openNotes.keys.toSet(), TaskAI::topicOf)
                 val touched = plan.notes.filter { it.id in plan.before }
                 val gone = plan.before.keys.filter { id -> plan.notes.none { it.id == id } }
                 if (touched.isEmpty() && gone.isEmpty()) return@withLock

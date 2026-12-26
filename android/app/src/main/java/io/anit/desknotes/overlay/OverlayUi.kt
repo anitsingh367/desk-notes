@@ -82,7 +82,11 @@ fun DrawerPanel(
 ) {
     val n = LocalN.current
     val notes by NotesStore.notes.collectAsState()
-    var tab by remember { mutableStateOf(if (notes.none { it.section == "work" } && notes.isNotEmpty()) "personal" else "work") }
+    val tabs by NotesStore.tabs.collectAsState()
+    // opens on the first tab (on the other one when only that has notes)
+    var tab by remember { mutableStateOf(tabs.firstOrNull { t -> notes.any { it.section == t } } ?: tabs[0]) }
+    // finished points start tucked away every time the drawer opens
+    var doneOpen by remember { mutableStateOf(emptySet<String>()) }
     // The note being edited right here in the drawer (null = the list).
     var editing by remember { mutableStateOf(startEditing) }
     LaunchedEffect(editing) { onEditing(editing != null) }
@@ -143,13 +147,14 @@ fun DrawerPanel(
                         onOpenNote(note.id)
                     }, size = 18.dp)
                 }
-                // Work / Personal switch
+                // Personal / Work switch
                 Row(
                     Modifier.padding(end = 10.dp, top = 6.dp, bottom = 8.dp).fillMaxWidth()
                         .border(1.dp, n.borderStrong, RoundedCornerShape(999.dp)).padding(3.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    for ((key, name) in listOf("work" to "WORK", "personal" to "PERSONAL")) {
+                    for (key in tabs) {
+                        val name = key.uppercase()
                         val count = notes.count { it.section == key }
                         val on = tab == key
                         Box(
@@ -169,7 +174,9 @@ fun DrawerPanel(
                             NIconButton(NIcons.Pin, if (note.pinned) "Unpin from screen" else "Pin on screen",
                                 { onPin(note) }, tint = if (note.pinned) n.display else n.disabled, size = 18.dp)
                         },
-                            modifier = reorder.lift(note.id).padding(bottom = 10.dp).clip(RoundedCornerShape(16.dp))
+                            doneOpen = note.id in doneOpen,
+                            onDone = { doneOpen = if (note.id in doneOpen) doneOpen - note.id else doneOpen + note.id },
+                            modifier = reorder.lift(this, note.id).padding(bottom = 10.dp).clip(RoundedCornerShape(16.dp))
                                 .background(n.surface).border(1.dp, n.border, RoundedCornerShape(16.dp)),
                             inner = PaddingValues(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 12.dp),
                         )
@@ -189,15 +196,14 @@ fun DrawerPanel(
 fun NoteCard(
     note: Note, maxLines: Int, onOpen: () -> Unit, trailing: @Composable () -> Unit = {}, modifier: Modifier = Modifier,
     inner: PaddingValues = PaddingValues(vertical = 8.dp), hold: Modifier = Modifier,
+    doneOpen: Boolean, onDone: () -> Unit,
 ) {
     val n = LocalN.current
     val labels by io.anit.desknotes.data.TaskAI.labels.collectAsState()
     val written by io.anit.desknotes.data.Writer.version.collectAsState()
     val title = remember(note, labels, written) { note.header }
-    val doneOpen by NotesStore.doneOpen.collectAsState()
-    val open = note.id in doneOpen
     val lines = Markdown.lines(note.text)
-    val hidden = if (open) emptySet() else io.anit.desknotes.data.Brief.finished(note.text).hidden
+    val hidden = if (doneOpen) emptySet() else io.anit.desknotes.data.Brief.finished(note.text).hidden
     // the title line isn't repeated below (a made-up title isn't a line of the note)
     val titleLine = lines.indexOfFirst { it.plain.trim() == title }
     val (done, total) = taskCount(note.text)
@@ -209,7 +215,7 @@ fun NoteCard(
                 modifier = Modifier.padding(start = 8.dp))
             trailing()
         }
-        io.anit.desknotes.ui.DoneBar(note.text, open, { NotesStore.toggleDoneOpen(note.id) },
+        io.anit.desknotes.ui.DoneBar(note.text, doneOpen, onDone,
             Modifier.padding(end = 10.dp), small = true)
         var shown = 0
         lines.forEachIndexed { i, l ->
@@ -271,6 +277,7 @@ fun PinnedNote(
     val notes by NotesStore.notes.collectAsState()
     val note = notes.firstOrNull { it.id == noteId } ?: return
     var small by remember { mutableStateOf(false) }
+    val doneOpen by NotesStore.doneOpen.collectAsState()
 
     if (small) {
         Box(
@@ -297,6 +304,7 @@ fun PinnedNote(
             NIconButton(NIcons.Minus, "Shrink to a small dot", { small = true }, n.secondary, size = 16.dp)
             NIconButton(NIcons.Close, "Unpin from screen", onUnpin, n.secondary, size = 16.dp)
         }
-        NoteCard(note, maxLines = 8, onOpen = onOpen, modifier = Modifier.padding(end = 10.dp))
+        NoteCard(note, maxLines = 8, onOpen = onOpen, modifier = Modifier.padding(end = 10.dp),
+            doneOpen = noteId in doneOpen, onDone = { NotesStore.toggleDoneOpen(noteId) })
     }
 }

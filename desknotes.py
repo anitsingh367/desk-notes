@@ -45,7 +45,7 @@ DATA_FILE = os.path.join(DATA_DIR, "notes.json")
 # draws every note the same way.
 DEFAULT_COLOR = "yellow"
 
-SECTIONS = [("work", "Work", "💼"), ("personal", "Personal", "🏠")]
+SECTIONS = [("personal", "Personal", "🏠"), ("work", "Work", "💼")]
 SECTION_NAMES = {k: name for k, name, _ in SECTIONS}
 
 # The Nothing look: black and white, one red for "look here", flat surfaces
@@ -83,6 +83,7 @@ THEME_CSS = """
 .dn-done {{ padding: 5px 10px; min-height: 0; border: none; border-radius: 0; background: {bg};
     background-image: none; box-shadow: none; border-bottom: 1px solid {border}; }}
 .dn-done:hover {{ background: {raised}; }}
+.dn-done.dn-joined {{ border-bottom: none; padding-bottom: 1px; }}
 .dn-done .dn-brief {{ color: {primary}; font-family: TEXT; font-size: 9.5pt; }}
 .dn-done label {{ color: {secondary}; font-family: MONO; font-size: 8pt; }}
 .dn-text, .dn-text text {{ color: {primary}; caret-color: {display}; font-family: TEXT; }}
@@ -90,6 +91,10 @@ THEME_CSS = """
 .dn-grip {{ color: {disabled}; padding: 0 3px 2px 0; }}
 
 /* ---- popovers and dialogs */
+popover.dn-pop entry {{ color: {display}; background: {bg}; background-image: none; border: 1px solid {strong};
+    border-radius: 6px; box-shadow: none; outline: none; caret-color: {display}; }}
+popover.dn-pop entry:focus {{ border-color: {display}; box-shadow: none; }}
+popover.dn-pop entry selection {{ background: {display}; color: {ondisplay}; }}
 popover.dn-pop {{ background: {surface}; border: 1px solid {strong}; border-radius: 12px; box-shadow: none; }}
 popover.dn-pop label, popover.dn-pop check {{ color: {primary}; }}
 popover.dn-pop label {{ font-family: MONO; font-size: 9pt; }}
@@ -135,6 +140,8 @@ popover.dn-pop modelbutton:hover {{ background: {raised}; }}
 .dn-mgr list {{ background: transparent; }}
 .dn-mgr list row {{ padding: 0; background: transparent; border: none; box-shadow: none; }}
 .dn-mgr list row:hover {{ background: {surface}; }}
+.dn-mgr .dn-drop-top {{ box-shadow: inset 0 2px {display}; }}
+.dn-mgr .dn-drop-bottom {{ box-shadow: inset 0 -2px {display}; }}
 .dn-mgr .dn-sec {{ padding: 14px 4px 6px 4px; }}
 .dn-mgr .dn-row {{ padding: 9px 4px; border-top: 1px solid {border}; }}
 .dn-mgr .dn-note-title {{ color: {display}; font-size: 11pt; }}
@@ -293,6 +300,27 @@ class Store:
         self.save_now()
         return False
 
+    # -- Personal and Work, in the order you chose (here or on the phone)
+    def sections(self):
+        return sorted(SECTIONS, key=lambda s: s[0] != self.ui.get("first_tab", SECTIONS[0][0]))
+
+    def set_first_tab(self, key):
+        self.ui.update({"first_tab": key, "tab_unsent": True})
+        self.changed()
+
+    def tab_to_send(self):
+        return self.sections()[0][0] if self.ui.get("tab_unsent") else None
+
+    def tab_sent(self, key):
+        if self.tab_to_send() == key:
+            self.ui["tab_unsent"] = False
+            self.changed(from_sync=True)
+
+    def tab_from_sync(self, key):
+        if not self.ui.get("tab_unsent") and key in SECTION_NAMES and key != self.sections()[0][0]:
+            self.ui["first_tab"] = key
+            self.changed(from_sync=True)
+
     def new_note(self, x=None, y=None, color=DEFAULT_COLOR, section="work"):
         nid = uuid.uuid4().hex[:12]
         note = {"id": nid, "text": "", "color": color,
@@ -448,6 +476,15 @@ class NoteWindow(Gtk.Window):
         self.done_btn.get_style_context().add_class("dn-done")
         self.done_btn.connect("clicked", self._toggle_done)
         body.pack_start(self.done_btn, False, False, 0)
+        # what was done, in short; a click shows all of it
+        self._brief_full = False
+        self.brief_btn = Gtk.Button()
+        self.brief_btn.set_relief(Gtk.ReliefStyle.NONE)
+        self.brief_btn.set_can_focus(False)
+        self.brief_btn.set_no_show_all(True)
+        self.brief_btn.get_style_context().add_class("dn-done")
+        self.brief_btn.connect("clicked", self._toggle_brief)
+        body.pack_start(self.brief_btn, False, False, 0)
 
         scroller = Gtk.ScrolledWindow()
         scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
@@ -551,42 +588,58 @@ class NoteWindow(Gtk.Window):
         topic = self.note.get("topic")
         brief = done_brief(self.editor.to_markdown(), (lambda t: topic) if topic
                            else self.app.tags.label) if n and folded else []
-        look = (n, folded, brief, palette()["secondary"])
+        full = self._brief_full
+        look = (n, folded, brief, full, palette()["secondary"])
         if look == self._done_look:
             return
         self._done_look = look
-        child = self.done_btn.get_child()
-        if child is not None:
-            self.done_btn.remove(child)
+        for b in (self.done_btn, self.brief_btn):
+            if b.get_child() is not None:
+                b.remove(b.get_child())
         col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
         row = Gtk.Box(spacing=6)
         row.pack_start(icon_image("chevron-right" if folded else "chevron-down",
                                   palette()["secondary"], 12,
                                   max(1, self.get_scale_factor())), False, False, 0)
         row.pack_start(Gtk.Label(label=f"DONE {n:02d}"), False, False, 0)
-        col.pack_start(row, False, False, 0)
-        for label, count, words in brief[:4]:
+        for label, count, words in brief if full else brief[:4]:
             line = Gtk.Box(spacing=8)
             line.set_margin_start(18)
             tag = Gtk.Label(label=f"{label} {count}", xalign=0)
+            tag.set_valign(Gtk.Align.START if full else Gtk.Align.CENTER)
+            tag.set_margin_top(3 if full else 0)
             line.pack_start(tag, False, False, 0)
-            txt = Gtk.Label(label=brief_line(words), xalign=0)
+            txt = Gtk.Label(label=brief_line(words, len(words) if full else 3), xalign=0)
             txt.get_style_context().add_class("dn-brief")
-            txt.set_ellipsize(3)
+            if full:
+                txt.set_line_wrap(True)
+            else:
+                txt.set_ellipsize(3)
             line.pack_start(txt, True, True, 0)
             col.pack_start(line, False, False, 0)
-        if len(brief) > 4:
+        if len(brief) > 4 and not full:
             more = Gtk.Label(label=" · ".join(f"{g} {c}" for g, c, _ in brief[4:]), xalign=0)
             more.set_margin_start(18)
             more.set_ellipsize(3)
             col.pack_start(more, False, False, 0)
         col.show_all()
-        self.done_btn.add(col)
+        row.show_all()
+        self.done_btn.add(row)
+        self.brief_btn.add(col)
+        self.brief_btn.set_tooltip_text("Show less" if full else "Show all of it")
+        self.brief_btn.set_visible(bool(brief))
+        look = self.done_btn.get_style_context()
+        (look.add_class if brief else look.remove_class)("dn-joined")
         self.done_btn.set_tooltip_text(
             "Show the finished points" if folded else "Tuck the finished points away")
         self.done_btn.set_visible(n > 0)
 
+    def _toggle_brief(self, *_):
+        self._brief_full = not self._brief_full
+        self._update_done_bar()
+
     def _toggle_done(self, *_):
+        self._brief_full = False
         fold = not self.editor.fold_done
         self.editor.set_fold_done(fold)
         self.note["done_open"] = not fold    # remembered per note, on this computer
@@ -976,7 +1029,7 @@ class ManagerWindow(Gtk.ApplicationWindow):
 
         self.connect("delete-event", self._on_close)   # closing only hides
         self._refresh_pending = None
-        self._dragging = False
+        self._dragging = False        # a note is being dragged or renamed: keep the rows
         self.refresh()
         box.show_all()
 
@@ -1024,21 +1077,23 @@ class ManagerWindow(Gtk.ApplicationWindow):
             self.listbox.remove(child)
         query = self.search.get_text().strip().lower() if hasattr(self, "search") else ""
         collapsed = self.app.store.ui["collapsed"]
-        for key, name, _emoji in SECTIONS:
+        sections = self.app.store.sections()
+        for key, name, _emoji in sections:
             notes = [n for n in notes_all
                      if n.get("section") == key
                      and (not query or query in note_plain(n).lower())]
             if query and not notes:
                 continue                     # searching: hide empty sections
             is_open = bool(query) or key not in collapsed
-            self.listbox.add(self._make_section_row(key, name, len(notes), is_open))
+            self.listbox.add(self._make_section_row(key, name, len(notes), is_open,
+                                                    other=sections[1] if key == sections[0][0] and not query else None))
             if is_open:
                 for note in notes:
                     self.listbox.add(self._make_row(note))
         self.listbox.show_all()
 
     # -------------------------------------------------------------- rows --
-    def _make_section_row(self, key, name, count, is_open):
+    def _make_section_row(self, key, name, count, is_open, other):
         row = Gtk.ListBoxRow()
         row.note_id = None
         row.section = key
@@ -1058,20 +1113,30 @@ class ManagerWindow(Gtk.ApplicationWindow):
         add = self._icon_button("plus", f"New {name.lower()} note",
                                 lambda *_: self.app.create_note(section=key))
         h.pack_end(add, False, False, 0)
+        if other:                            # on the top one: swap the two
+            h.pack_end(self._icon_button("order", f"Put {other[1]} first (on your phone too)",
+                                         lambda *_: self._first_tab(other[0])), False, False, 0)
         return row
+
+    def _first_tab(self, key):
+        self.app.store.set_first_tab(key)
+        self.refresh()
 
     def _make_row(self, note):
         row = Gtk.ListBoxRow()
         row.note_id = note["id"]
         row.set_tooltip_text("Click to show · drag to arrange · right-click to rename")
-        row.connect("button-press-event", self._on_row_press, note["id"])
+        # a list row gets no mouse events of its own, so the note sits in a box that does
+        ev = Gtk.EventBox()
+        ev.connect("button-press-event", self._on_row_press, note["id"])
         if not self.search.get_text().strip():
-            self._make_draggable(row, note["id"])
+            self._make_draggable(ev, note["id"])
+        row.add(ev)
         if note.get("hidden"):
             row.get_style_context().add_class("dn-hidden-note")
         h = Gtk.Box(spacing=8)
         h.get_style_context().add_class("dn-row")
-        row.add(h)
+        ev.add(h)
 
         title, sub = note_heads(note, self.app.tags.label)
         texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
@@ -1110,12 +1175,37 @@ class ManagerWindow(Gtk.ApplicationWindow):
 
     def _make_draggable(self, row, nid):
         row.drag_source_set(Gdk.ModifierType.BUTTON1_MASK, self._TARGET, Gdk.DragAction.MOVE)
-        row.drag_dest_set(Gtk.DestDefaults.ALL, self._TARGET, Gdk.DragAction.MOVE)
-        row.connect("drag-begin", lambda *_: setattr(self, "_dragging", True))
+        row.drag_dest_set(Gtk.DestDefaults.MOTION | Gtk.DestDefaults.DROP, self._TARGET, Gdk.DragAction.MOVE)
+        row.connect("drag-motion", self._show_drop)       # a line where it would land
+        row.connect("drag-leave", lambda r, *_: self._show_drop(r, None, 0, None, 0))
+        row.connect("drag-begin", self._on_drag_begin)
         row.connect("drag-end", self._on_drag_end)
         row.connect("drag-data-get", lambda _r, _c, data, _i, _t: data.set(data.get_target(), 8, nid.encode()))
         row.connect("drag-data-received", lambda r, _c, _x, y, data, _i, _t: self._dropped(
             data.get_data().decode(), nid, y > r.get_allocated_height() / 2))
+
+    def _show_drop(self, row, ctx, _x, y, _t):
+        look = row.get_child().get_style_context()
+        below = y is not None and y > row.get_allocated_height() / 2
+        for name, on in (("dn-drop-top", y is not None and not below), ("dn-drop-bottom", below)):
+            (look.add_class if on else look.remove_class)(name)
+        return False
+
+    def _on_drag_begin(self, row, ctx):
+        """The note itself hangs on the pointer while it is dragged."""
+        self._dragging = True
+        try:
+            import cairo
+        except ImportError:
+            return                      # then the usual drag picture
+        a = row.get_allocation()
+        img = cairo.ImageSurface(cairo.FORMAT_ARGB32, a.width, a.height)
+        cr = cairo.Context(img)
+        cr.set_source_rgb(*(int(palette()["surface"][i:i + 2], 16) / 255 for i in (1, 3, 5)))
+        cr.paint()
+        row.draw(cr)
+        img.set_device_offset(-24, -a.height / 2)
+        Gtk.drag_set_icon_surface(ctx, img)
 
     def _on_drag_end(self, *_):
         self._dragging = False
@@ -1155,8 +1245,15 @@ class ManagerWindow(Gtk.ApplicationWindow):
         box.pack_start(Gtk.Label(label="NAME (ENTER TO KEEP)", xalign=0), False, False, 0)
         box.pack_start(e, False, False, 0)
         pop.add(box)
+        self._dragging = True            # a refresh now would take the row away
+
+        def closed(*_):
+            self._dragging = False
+            self.schedule_refresh()
+        pop.connect("closed", closed)
         pop.show_all()
         pop.popup()
+        e.grab_focus()
         return True
 
     def _new_note_menu(self, btn):
@@ -1164,7 +1261,7 @@ class ManagerWindow(Gtk.ApplicationWindow):
         pop.get_style_context().add_class("dn-pop")
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         box.set_border_width(6)
-        for key, name, _emoji in SECTIONS:
+        for key, name, _emoji in self.app.store.sections():
             b = Gtk.ModelButton(text=f"{name.upper()} NOTE")
             b.connect("clicked", lambda _b, k=key: self.app.create_note(section=k))
             box.pack_start(b, False, False, 0)

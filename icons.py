@@ -31,6 +31,7 @@ PATHS = {
                 "c1.272 -2.12 2.712 -3.678 4.32 -4.674m2.86 -1.146a9.055 9.055 0 0 1 1.82 -.18"
                 "c3.6 0 6.6 2 9 6c-.666 1.11 -1.379 2.067 -2.138 2.87",
                 "M3 3l18 18"],
+    "order": ["M8 19v-14", "M4 9l4 -4l4 4", "M16 5v14", "M12 15l4 4l4 -4"],
     "arrows-exchange": ["M7 10h14l-4 -4", "M17 14h-14l4 4"],
     "pin": ["M12 15v6", "M8 4h8l-1 6l3 3h-12l3 -3z"],
     "x": ["M6 6l12 12", "M18 6l-12 12"],
@@ -49,7 +50,7 @@ def _svg(name, color, stroke=1.5):
 # used only if the system can't draw SVG images
 FALLBACK = {"chevron-down": "⌄", "chevron-right": "›", "briefcase": "▣",
             "home": "⌂", "plus": "+", "trash": "✕", "eye": "◉", "eye-off": "○",
-            "arrows-exchange": "⇄", "pin": "⊥", "x": "✕", "menu": "≡"}
+            "arrows-exchange": "⇄", "order": "⇅", "pin": "⊥", "x": "✕", "menu": "≡"}
 
 
 def icon_image(name, color, size=16, scale=1):

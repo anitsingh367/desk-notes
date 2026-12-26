@@ -141,6 +141,24 @@ object Topics {
         return if (score[order[0]] > 0 && gap >= ahead) names[order[0]] else ""
     }
 
+    /** The topic that at least half of [total] is about, ahead of every other
+     *  one, or "". */
+    fun main(counts: Map<String, Int>, total: Int): String {
+        val by = counts.entries.sortedByDescending { it.value }
+        val best = by.firstOrNull() ?: return ""
+        return if (best.value * 2 >= total && best.value > (by.getOrNull(1)?.value ?: 0)) best.key else ""
+    }
+
+    /** What a point is about, with its sub-points as a hint: they count half,
+     *  and never more than a clear word in the point itself. */
+    fun scoreAll(text: String, subs: String, learned: Map<String, String> = emptyMap()): DoubleArray {
+        val own = score(text, learned)
+        if (subs.isBlank()) return own
+        val more = score(subs, learned)
+        val scale = min(0.5, CLEAR / max(more.maxOrNull() ?: 0.0, 0.01))
+        return DoubleArray(own.size) { own[it] + more[it] * scale }
+    }
+
     /** The words that make a header of your own special ("Goa trip" -> goa). */
     fun headerWords(header: String): Set<String> = tokens(header).filter { it !in STOP && it !in GENERIC && it.length >= 3 }.map { stem(it) }.toSet()
 }

@@ -142,6 +142,15 @@ def pick(scores, ahead=SURE):
     return NAMES[order[0]] if best > 0 and best - scores[order[1]] >= ahead else ""
 
 
+def main(counts, total):
+    """The topic that at least half of total is about, ahead of every other
+    one, or ""."""
+    by = sorted(counts, key=lambda t: -counts[t])
+    if not by or counts[by[0]] * 2 < total or (len(by) > 1 and counts[by[1]] == counts[by[0]]):
+        return ""
+    return by[0]
+
+
 # ------------------------------------------------------- moving points --
 def _plain(raw):
     return "".join(s[0] for s in parse_line(raw)["segs"])

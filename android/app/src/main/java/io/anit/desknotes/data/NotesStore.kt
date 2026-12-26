@@ -30,6 +30,12 @@ object NotesStore {
     /** Notes whose finished points are shown (they start tucked away). */
     val doneOpen: StateFlow<Set<String>> = _doneOpen
 
+    private val _tabs = MutableStateFlow(listOf("personal", "work"))
+    /** Personal and Work, in the order to show them. */
+    val tabs: StateFlow<List<String>> = _tabs
+    /** The order you chose here and that wasn't sent to your other devices yet. */
+    val tabToSend: String? get() = _tabs.value[0].takeIf { ui.optBoolean("tab_unsent") }
+
     /** Called after every change (widgets refresh themselves here). */
     var onChanged: ((Context) -> Unit)? = null
     /** Called after a change made on this phone (starts a sync). */
@@ -56,6 +62,7 @@ object NotesStore {
         put(list)
         _collapsed.value = readCollapsed()
         _doneOpen.value = readSet("done_open")
+        showTabs(ui.optString("first_tab"))
         loaded = true
     }
 
@@ -179,6 +186,22 @@ object NotesStore {
         ui.put("collapsed", JSONArray(now.toList()))
         _collapsed.value = now
         save()
+    }
+
+    private fun showTabs(first: String) { _tabs.value = if (first == "work") listOf("work", "personal") else listOf("personal", "work") }
+
+    fun setFirstTab(first: String) {
+        ui.put("first_tab", first).put("tab_unsent", true)
+        showTabs(first); save()
+        onEdited?.invoke()
+    }
+
+    fun tabSent(first: String) { if (tabToSend == first) { ui.put("tab_unsent", false); save() } }
+
+    /** Chosen on another device. */
+    fun tabFromSync(first: String) {
+        if (tabToSend != null || first !in _tabs.value || first == _tabs.value[0]) return
+        ui.put("first_tab", first); showTabs(first); save()
     }
 
     private fun changed() {

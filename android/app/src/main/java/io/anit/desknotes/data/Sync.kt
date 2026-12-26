@@ -35,6 +35,9 @@ object Sync {
     private const val URL_BASE = "https://wvykmlwcicikdizwujit.supabase.co"
     private const val KEY = "sb_publishable_Lp9T_szMXq1vcgunu6A7nQ_rhvpKC3Y"
 
+    /** The tab order travels as one more row among the labels. */
+    private const val TAB_KEY = "::first tab::"
+
     private lateinit var prefs: SharedPreferences
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val kicks = Channel<Unit>(Channel.CONFLATED)
@@ -250,6 +253,7 @@ object Sync {
         val labelCursor = prefs.getString("labels_cursor", null)
         var pushedLabels: List<TaskAI.Shared> = emptyList()
         var labelRows = JSONArray()
+        val firstTab = NotesStore.tabToSend
         var newRefresh: String? = null
         try {
             withContext(Dispatchers.IO) {
@@ -284,10 +288,11 @@ object Sync {
                 }
                 // task labels: send ours, take the ones picked by hand on the computer
                 val lp = TaskAI.pendingPush()
-                if (lp.isNotEmpty()) {
+                val rowsUp = lp + listOfNotNull(firstTab?.let { TaskAI.Shared(TAB_KEY, it, true) })
+                if (rowsUp.isNotEmpty()) {
                     val now = System.currentTimeMillis()
                     val body = JSONArray()
-                    lp.forEach {
+                    rowsUp.forEach {
                         body.put(JSONObject().put("user_id", userId).put("key", it.key).put("label", it.label)
                             .put("fixed", it.fixed).put("updated", now))
                     }
@@ -371,7 +376,9 @@ object Sync {
             if (at.isNotEmpty() && (newLabelCursor == null || at > newLabelCursor!!)) newLabelCursor = at
             TaskAI.Shared(o.getString("key"), o.optString("label", ""), o.optBoolean("fixed", false))
         }
-        TaskAI.applyRemote(shared)
+        firstTab?.let { NotesStore.tabSent(it) }
+        shared.firstOrNull { it.key == TAB_KEY }?.let { NotesStore.tabFromSync(it.label) }
+        TaskAI.applyRemote(shared.filter { it.key != TAB_KEY })
         if (newLabelCursor != null) prefs.edit().putString("labels_cursor", newLabelCursor).apply()
 
         prefs.edit().apply {

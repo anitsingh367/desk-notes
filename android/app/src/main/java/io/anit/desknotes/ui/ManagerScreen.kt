@@ -58,8 +58,6 @@ import io.anit.desknotes.data.Writer
 import io.anit.desknotes.overlay.Edge
 import kotlinx.coroutines.launch
 
-private val SECTIONS = listOf("work" to "WORK", "personal" to "PERSONAL")
-
 /** (done, total) tick boxes in a note. */
 fun taskCount(text: String): Pair<Int, Int> {
     val checks = Markdown.lines(text).filter { it.kind == Markdown.Kind.CHECK }
@@ -72,6 +70,7 @@ fun ManagerScreen(onOpen: (String) -> Unit) {
     val n = LocalN.current
     val notes by NotesStore.notes.collectAsState()
     val collapsed by NotesStore.collapsed.collectAsState()
+    val tabs by NotesStore.tabs.collectAsState()
     val syncStatus by Sync.status.collectAsState()
     var query by remember { mutableStateOf("") }
     var newMenu by remember { mutableStateOf(false) }
@@ -160,20 +159,24 @@ fun ManagerScreen(onOpen: (String) -> Unit) {
 
         val q = query.trim().lowercase()
         LazyColumn(state = listState, modifier = Modifier.weight(1f).padding(horizontal = 20.dp)) {
-            for ((key, name) in SECTIONS) {
+            for (key in tabs) {
+                val name = key.uppercase()
                 val list = notes.filter { it.section == key && (q.isEmpty() || it.text.lowercase().contains(q)) }
                 if (q.isNotEmpty() && list.isEmpty()) continue
                 val isOpen = q.isNotEmpty() || key !in collapsed
                 item(key = "sec-$key") {
                     SectionRow(name, list.size, isOpen,
                         onToggle = { if (q.isEmpty()) NotesStore.setCollapsed(key, isOpen) },
-                        onAdd = { newNote(key) })
+                        onAdd = { newNote(key) },
+                        other = tabs[1].takeIf { key == tabs[0] && q.isEmpty() },
+                        // to the top, or the list would stay with the one that moved down
+                        onSwap = { listState.requestScrollToItem(0); NotesStore.setFirstTab(tabs[1]) })
                 }
                 if (isOpen) {
                     items(reorder.sorted(list) { it.id }, key = { it.id }) { note ->
                         NoteRow(
                             note,
-                            lift = reorder.lift(note.id),
+                            lift = reorder.lift(this, note.id),
                             hold = { onHold -> reorder.hold(note.id, list.map { it.id }, q.isEmpty(), onHold) },
                             onOpen = { onOpen(note.id) },
                             onPin = { Edge.togglePin(context, note) },
@@ -200,10 +203,8 @@ fun ManagerScreen(onOpen: (String) -> Unit) {
             Box(Modifier.weight(1f)) {
                 NPill("+ New note", { newMenu = true }, Modifier.fillMaxWidth(), primary = true)
                 DropdownMenu(expanded = newMenu, onDismissRequest = { newMenu = false }, containerColor = n.surface) {
-                    DropdownMenuItem(text = { Text("WORK NOTE", style = label(n.primary, 13)) },
-                        onClick = { newMenu = false; newNote("work") })
-                    DropdownMenuItem(text = { Text("PERSONAL NOTE", style = label(n.primary, 13)) },
-                        onClick = { newMenu = false; newNote("personal") })
+                    for (key in tabs) DropdownMenuItem(text = { Text("${key.uppercase()} NOTE", style = label(n.primary, 13)) },
+                        onClick = { newMenu = false; newNote(key) })
                 }
             }
             NPill(if (edgeOn) "Edge: on" else "Edge: off", { edgeOn = Edge.toggle(context) }, Modifier.weight(1f))
@@ -224,7 +225,7 @@ fun ManagerScreen(onOpen: (String) -> Unit) {
 }
 
 @Composable
-private fun SectionRow(name: String, count: Int, open: Boolean, onToggle: () -> Unit, onAdd: () -> Unit) {
+private fun SectionRow(name: String, count: Int, open: Boolean, onToggle: () -> Unit, onAdd: () -> Unit, other: String?, onSwap: () -> Unit) {
     val n = LocalN.current
     Row(Modifier.fillMaxWidth().padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
@@ -239,6 +240,8 @@ private fun SectionRow(name: String, count: Int, open: Boolean, onToggle: () -> 
             Spacer(Modifier.width(8.dp))
             Text(count.toString().padStart(2, '0'), style = label(n.disabled))
         }
+        // on the top one: swap the two, here, in the drawer and on the computer
+        if (other != null) NIconButton(NIcons.Order, "Put $other first", onSwap, n.secondary, size = 18.dp)
         NIconButton(NIcons.Plus, "New ${name.lowercase()} note", onAdd, size = 18.dp)
     }
 }

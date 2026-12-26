@@ -100,9 +100,9 @@ def first_open(md):
 
 def note_title(md, label_of):
     """(title, line under it) for a note without a topic. Your own first line
-    wins when it is a heading or plain text above a list. Otherwise the title
-    says what the points are about: one topic when most agree, or the main
-    ones. With few open points the finished ones count too."""
+    wins when it is a heading or plain text above a list. Otherwise a topic is
+    the title only when at least half of the points are about it; else the
+    first point is. With few open points the finished ones count too."""
     rows = _rows(md)
     if not rows:
         return "Empty note", ""
@@ -123,9 +123,5 @@ def note_title(md, label_of):
         lab = label_of(t)
         if lab:
             counts[lab] = counts.get(lab, 0) + 1
-    by = sorted(counts, key=lambda n: -counts[n])
-    if not by:
-        return first, second
-    by = by[:1] if counts[by[0]] * 10 >= sum(counts.values()) * 7 else by[:3]
-    names = [topics.title(n) for n in by]
-    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " & " + names[-1], first
+    main = topics.main(counts, len(tasks))
+    return (topics.title(main), first) if main else (first, second)

@@ -57,6 +57,10 @@ private fun lineIcon(name: String, block: PathBuilder.() -> Unit): ImageVector =
 
 object NIcons {
     val Back = lineIcon("back") { moveTo(15f, 6f); lineTo(9f, 12f); lineTo(15f, 18f) }
+    val Order = lineIcon("order") {
+        moveTo(8f, 19f); lineTo(8f, 5f); moveTo(4f, 9f); lineTo(8f, 5f); lineTo(12f, 9f)
+        moveTo(16f, 5f); lineTo(16f, 19f); moveTo(12f, 15f); lineTo(16f, 19f); lineTo(20f, 15f)
+    }
     val Down = lineIcon("down") { moveTo(6f, 9f); lineTo(12f, 15f); lineTo(18f, 9f) }
     val Right = lineIcon("right") { moveTo(9f, 6f); lineTo(15f, 12f); lineTo(9f, 18f) }
     val Plus = lineIcon("plus") { moveTo(12f, 5f); lineTo(12f, 19f); moveTo(5f, 12f); lineTo(19f, 12f) }
@@ -223,8 +227,10 @@ fun TaskLabel(taskText: String, small: Boolean = false, note: io.anit.desknotes.
 }
 
 
-/** "DONE 08": tucks a note's finished points away or shows them. While they
- *  are tucked away it also gives a short brief of what was done. */
+/** "DONE 08": its line tucks a note's finished points away or shows them.
+ *  While they are tucked away there is also a short brief of what was done;
+ *  on a card ([small]) a tap there belongs to the card, in an open note it
+ *  shows the brief in full. */
 @Composable
 fun DoneBar(text: String, open: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier, small: Boolean = false) {
     val n = LocalN.current
@@ -237,30 +243,43 @@ fun DoneBar(text: String, open: Boolean, onToggle: () -> Unit, modifier: Modifie
     val groups = remember(text, open, labels, brief) {
         if (open || brief != null) emptyList() else io.anit.desknotes.data.Brief.done(text, io.anit.desknotes.data.TaskAI::labelOf)
     }
-    Column(
-        modifier.fillMaxWidth()
-            .clickable(role = Role.Button, onClickLabel = if (open) "Tuck finished points away" else "Show finished points", onClick = onToggle)
-            .padding(vertical = if (small) 6.dp else 12.dp),
-        verticalArrangement = Arrangement.spacedBy(if (small) 2.dp else 4.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    var full by remember(open) { mutableStateOf(false) }
+    var cut by remember(brief, groups) { mutableStateOf(false) }      // something doesn't fit
+    val seeCut: (androidx.compose.ui.text.TextLayoutResult) -> Unit = { if (!full && it.hasVisualOverflow) cut = true }
+    Column(modifier.fillMaxWidth()) {
+        Row(
+            Modifier.clip(CircleShape).clickable(role = Role.Button,
+                onClickLabel = if (open) "Tuck finished points away" else "Show finished points", onClick = onToggle)
+                .padding(end = 14.dp, top = if (small) 8.dp else 12.dp, bottom = if (small) 8.dp else 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Icon(if (open) NIcons.Down else NIcons.Right, contentDescription = null, tint = n.secondary, modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(8.dp))
             Text("DONE " + count.toString().padStart(2, '0'), style = label(n.secondary, if (small) 10 else 11))
         }
-        if (brief != null) Text(brief, fontFamily = Grotesk, fontSize = if (small) 12.sp else 14.sp,
-            lineHeight = if (small) 16.sp else 20.sp, color = n.secondary, maxLines = if (small) 3 else 8,
-            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 22.dp))
-        groups.take(if (small) 2 else 4).forEach { g ->
-            Row(Modifier.padding(start = 22.dp)) {
-                Text("${g.label} ${g.count}", style = label(n.disabled, if (small) 9 else 10), modifier = Modifier.alignByBaseline())
-                Spacer(Modifier.width(8.dp))
-                Text(g.line, fontFamily = Grotesk, fontSize = if (small) 12.sp else 14.sp, color = n.secondary,
-                    maxLines = if (small) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).alignByBaseline())
+        if (open) return@Column
+        val most = if (small) 2 else 4
+        val more = !small && (cut || full || groups.size > most || groups.any { it.words.size > 3 })
+        Column(
+            (if (more) Modifier.fillMaxWidth().clickable(onClickLabel = if (full) "Show less" else "Show all of it") { full = !full } else Modifier)
+                .padding(start = 22.dp, bottom = if (small) 6.dp else 12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (small) 2.dp else 4.dp),
+        ) {
+            if (brief != null) Text(brief, fontFamily = Grotesk, fontSize = if (small) 12.sp else 14.sp,
+                lineHeight = if (small) 16.sp else 20.sp, color = n.secondary,
+                maxLines = if (full) Int.MAX_VALUE else if (small) 3 else 8, overflow = TextOverflow.Ellipsis, onTextLayout = seeCut)
+            (if (full) groups else groups.take(most)).forEach { g ->
+                Row {
+                    Text("${g.label} ${g.count}", style = label(n.disabled, if (small) 9 else 10), modifier = Modifier.alignByBaseline())
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (full) g.words.joinToString(" · ") else g.line, fontFamily = Grotesk, fontSize = if (small) 12.sp else 14.sp, color = n.secondary,
+                        maxLines = if (full) Int.MAX_VALUE else if (small) 1 else 2, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).alignByBaseline(), onTextLayout = seeCut)
+                }
             }
+            val rest = if (full) emptyList() else groups.drop(most)
+            if (rest.isNotEmpty()) Text(rest.joinToString(" · ") { "${it.label} ${it.count}" }, style = label(n.disabled, if (small) 9 else 10))
+            if (more) Text(if (full) "SHOW LESS" else "SHOW ALL", style = label(n.primary, 10), modifier = Modifier.padding(top = 4.dp))
         }
-        val rest = groups.drop(if (small) 2 else 4)
-        if (rest.isNotEmpty()) Text(rest.joinToString(" · ") { "${it.label} ${it.count}" },
-            style = label(n.disabled, if (small) 9 else 10), modifier = Modifier.padding(start = 22.dp))
     }
 }

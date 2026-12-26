@@ -38,6 +38,10 @@ object TaskAI {
     private val work = Mutex()
     private var wait: Job? = null
     private var fails = 0
+    /** Counts up when the rules here change, so old labels are worked out again. */
+    private const val RULES = 2
+    /** key -> the sub-points its label was worked out with (as a hash) */
+    private var basis = JSONObject()
     /** You changed a label: look at every task again (old labels stay till then). */
     @Volatile private var again = false
 
@@ -60,13 +64,46 @@ object TaskAI {
         return Topics.pick(Topics.score(text), Topics.CLEAR)
     }
 
+    /** The sub-points under line [i], as one text. */
+    private fun subsOf(lines: List<Markdown.Line>, i: Int): String {
+        val out = mutableListOf<String>()
+        var j = i + 1
+        while (j < lines.size && lines[j].kind != Markdown.Kind.PLAIN && lines[j].level > lines[i].level) out += lines[j++].plain.trim()
+        return out.filter { it.isNotEmpty() }.joinToString(". ")
+    }
+
     /** Where a point belongs when sorting; "" = not sure. */
     fun topicOf(text: String): String = _labels.value[key(text)] ?: Topics.pick(Topics.score(text))
 
-    fun knows(texts: List<String>) = texts.all { key(it) in _labels.value }
+    /** Points with their sub-points: are their labels there, for these very sub-points? */
+    fun knows(blocks: List<List<String>>): Boolean {
+        val found = withSubs(blocks)
+        val inTopics = NotesStore.notes.value.filter { it.topic.isNotEmpty() }
+            .flatMap { n -> Markdown.lines(n.text).filter { isTask(it) }.map { key(it.plain) } }.toSet()
+        return blocks.map { key(Organize.plain(it)) }.all { it in _labels.value && (it in inTopics || !changed(it, found[it]!!.second)) }
+    }
 
     /** Works out these points now and waits for it. */
-    suspend fun know(texts: List<String>) = kotlinx.coroutines.withContext(scope.coroutineContext) { work.withLock { labelNew(texts) } }
+    suspend fun know(blocks: List<List<String>>) = kotlinx.coroutines.withContext(scope.coroutineContext) { work.withLock { labelNew(blocks) } }
+
+    /** Every task there is, by key: its text and all its sub-points. */
+    private fun withSubs(more: List<List<String>>): Map<String, Pair<String, String>> {
+        val text = linkedMapOf<String, String>()
+        val subs = hashMapOf<String, MutableSet<String>>()
+        for (n in NotesStore.notes.value) {
+            val lines = Markdown.lines(n.text)
+            lines.forEachIndexed { i, l -> if (isTask(l)) {
+                text.getOrPut(key(l.plain)) { l.plain }
+                subsOf(lines, i).let { if (it.isNotEmpty()) subs.getOrPut(key(l.plain)) { sortedSetOf() }.add(it) }
+            } }
+        }
+        val all = more.map { b -> Organize.plain(b) to b.drop(1).map { Markdown.parseLine(it).plain.trim() }.filter { it.isNotEmpty() }.joinToString(". ") }
+        for ((p, s) in all) if (key(p) !in text) { text[key(p)] = p; if (s.isNotEmpty()) subs.getOrPut(key(p)) { sortedSetOf() }.add(s) }
+        return text.mapValues { (k, t) -> t to subs[k].orEmpty().joinToString(". ") }
+    }
+
+    /** The label was worked out with other sub-points than there are now. */
+    private fun changed(k: String, subs: String): Boolean = basis.optInt(k, 0) != subs.hashCode() && k !in corrections()
 
     fun init(context: Context) {
         if (::prefs.isInitialized) return
@@ -74,11 +111,12 @@ object TaskAI {
         prefs = app.getSharedPreferences("task_ai", Context.MODE_PRIVATE)
         Topics.load(app.assets.open("topics.txt").bufferedReader().use { it.readText() })
         // another guide than last time: work the labels out again
-        val guide = Topics.examples.hashCode()
+        val guide = Topics.examples.hashCode() * 31 + RULES
         val kept = JSONObject(if (prefs.getInt("guide", 0) == guide) prefs.getString("labels", "{}")!! else "{}")
         prefs.edit().putInt("guide", guide).apply()
         _labels.value = kept.keys().asSequence().associateWith { kept.getString(it) }
             .filterValues { it.isEmpty() || it in CATEGORIES } + corrections()
+        basis = JSONObject(if (_labels.value.isEmpty()) "{}" else prefs.getString("basis", "{}")!!)
         request(NotesStore.notes.value)
     }
 
@@ -92,15 +130,15 @@ object TaskAI {
         }
     }
 
-    private suspend fun labelNew(more: List<String> = emptyList()) {
+    private suspend fun labelNew(more: List<List<String>> = emptyList()) {
         val fixed = corrections()
         val known = _labels.value
         val add = mutableMapOf<String, String>()
         val settled = mutableSetOf<String>()       // nothing to work out for these
-        val tasks = mutableListOf<String>()
+        val found = withSubs(more)
+        val tasks = found.values.map { it.first }
         for (n in NotesStore.notes.value) for (l in Markdown.lines(n.text)) if (isTask(l)) {
             val k = key(l.plain)
-            tasks += l.plain
             // in a topic note every point has that topic
             val sure = fixed[k] ?: n.topic.ifEmpty { null } ?: continue
             settled += k
@@ -110,22 +148,23 @@ object TaskAI {
         again = false
         val learned = Topics.learned(fixed)
         val ask = mutableListOf<Pair<String, DoubleArray>>()
-        for (t in (tasks + more).distinctBy { key(it) }) {
-            val k = key(t)
-            if (k in settled || (!all && k in known)) continue
+        for ((k, ts) in found) {
+            val (t, subs) = ts
+            if (k in settled || (!all && k in known && !changed(k, subs))) continue
             fixed[k]?.let { add[k] = it }
             if (k in fixed) continue
-            val score = Topics.score(t, learned)
-            val clear = Topics.pick(score, Topics.CLEAR)
-            if (clear.isNotEmpty()) add[k] = clear else ask += t to score
+            val clear = Topics.pick(Topics.score(t, learned), Topics.CLEAR)
+            if (clear.isNotEmpty()) { basis.put(k, subs.hashCode()); if (known[k] != clear) add[k] = clear } else ask += t to Topics.scoreAll(t, subs, learned)
         }
-        publish(add, tasks + more)
+        for (k in basis.keys().asSequence().toList()) if (k !in found) basis.remove(k)
+        prefs.edit().putString("basis", basis.toString()).apply()
+        publish(add, tasks)
         if (ask.isEmpty()) return
         // by meaning: compared with the guide's examples and with your own picks
         val examples = Topics.examples.flatMap { (l, list) -> list.map { it to l } } +
             fixed.filterValues { it.isNotEmpty() }.map { it.key to it.value }
         val r = if (fails >= 3) null else Ai.ask(app, AiService.LABEL, Bundle().apply {
-            putStringArrayList("tasks", ArrayList(ask.map { it.first.take(300) }))
+            putStringArrayList("tasks", ArrayList(ask.map { (t, _) -> (t + found[key(t)]!!.second.let { if (it.isEmpty()) "" else ". $it" }).take(300) }))
             putStringArrayList("example_texts", ArrayList(examples.map { it.first }))
             putStringArrayList("example_labels", ArrayList(examples.map { it.second }))
             putStringArrayList("names", ArrayList(Topics.names))
@@ -134,9 +173,11 @@ object TaskAI {
         val close = r?.getFloatArray("close")?.takeIf { it.size == ask.size * n }
         if (close == null) fails++ else fails = 0
         // without the AI (it failed) the words decide alone
+        for ((t, _) in ask) key(t).let { basis.put(it, found[it]!!.second.hashCode()) }
+        prefs.edit().putString("basis", basis.toString()).apply()
         publish(ask.withIndex().associate { (i, a) ->
             key(a.first) to Topics.pick(if (close == null) a.second else Topics.withMeaning(a.second, close.copyOfRange(i * n, (i + 1) * n)))
-        }.filterKeys { it !in corrections() }, tasks + more)
+        }.filterKeys { it !in corrections() }, tasks)
     }
 
     private fun publish(add: Map<String, String>, tasks: List<String>) {

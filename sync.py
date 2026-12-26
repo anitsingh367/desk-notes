@@ -31,6 +31,9 @@ SUPABASE_URL = "https://wvykmlwcicikdizwujit.supabase.co"
 SUPABASE_KEY = "sb_publishable_Lp9T_szMXq1vcgunu6A7nQ_rhvpKC3Y"
 INTERVAL = 8  # seconds between syncs while signed in
 
+# the order of Personal and Work travels as one more row among the labels
+TAB_KEY = "::first tab::"
+
 SHARED = ("text", "color", "section", "created")
 # topic, own name, place in the list, waiting to be sorted: only sent when set
 EXTRA = {"topic": str, "title": str, "rank": int, "inbox": bool}
@@ -316,6 +319,7 @@ class Sync:
                 "user_id": self.state["user_id"],
                 "cursor": self.state["cursor"], "push": push,
                 "labels": self.tags.pending() if self.tags else [],
+                "tab": self.store.tab_to_send(),
                 "labels_cursor": self.state.get("labels_cursor")}
 
     def _thread(self, job):
@@ -361,14 +365,16 @@ class Sync:
                         + urllib.request.quote(ids) + ")", token=token, timeout=timeout) or []
                     result["rows"] += more
             # 3. task labels: send hand picks, get the phone's labels
-            if job["labels"]:
+            up = job["labels"] + ([(TAB_KEY, job["tab"])] if job.get("tab") else [])
+            if up:
                 now = now_ms()
                 _request("POST", "/rest/v1/task_labels?on_conflict=user_id,key",
                          [{"user_id": job["user_id"], "key": k, "label": v,
-                           "fixed": True, "updated": now} for k, v in job["labels"]],
+                           "fixed": True, "updated": now} for k, v in up],
                          token=token, timeout=timeout,
                          headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
                 result["labels_pushed"] = job["labels"]
+                result["tab_pushed"] = job.get("tab")
             lq = "/rest/v1/task_labels?select=key,label,fixed,changed_at&order=changed_at.asc"
             if job["labels_cursor"]:
                 lq += "&changed_at=gt." + urllib.request.quote(job["labels_cursor"])
@@ -475,7 +481,12 @@ class Sync:
                 at = r.get("changed_at")
                 if at and (not self.state.get("labels_cursor") or at > self.state["labels_cursor"]):
                     self.state["labels_cursor"] = at
-            self.tags.apply_remote(rows)
+            if result.get("tab_pushed"):
+                self.store.tab_sent(result["tab_pushed"])
+            for r in rows:
+                if r.get("key") == TAB_KEY:
+                    self.store.tab_from_sync(r.get("label"))
+            self.tags.apply_remote([r for r in rows if r.get("key") != TAB_KEY])
         self._save()
         if changed:
             self.store.changed(from_sync=True)

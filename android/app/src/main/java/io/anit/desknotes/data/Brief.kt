@@ -193,9 +193,9 @@ object Brief {
     fun firstOpen(text: String): String = titleRows(text).firstOrNull()?.plain?.trim() ?: ""
 
     /** (title, line under it) for a note without a topic. Your own first line
-     *  wins when it is a heading or plain text above a list. Otherwise the
-     *  title says what the points are about: one topic when most agree, or
-     *  the main ones. With few open points the finished ones count too. */
+     *  wins when it is a heading or plain text above a list. Otherwise a topic
+     *  is the title only when at least half of the points are about it; else
+     *  the first point is. With few open points the finished ones count too. */
     fun title(text: String, labelOf: (String) -> String): Pair<String, String> {
         val rows = titleRows(text)
         if (rows.isEmpty()) return "Empty note" to ""
@@ -207,10 +207,7 @@ object Brief {
         if (tasks.size < 2) return first to (rows.getOrNull(1)?.plain?.trim() ?: "")
         val counts = linkedMapOf<String, Int>()
         for (t in tasks) labelOf(t).let { if (it.isNotEmpty()) counts[it] = (counts[it] ?: 0) + 1 }
-        val by = counts.entries.sortedBy { -it.value }
-        if (by.isEmpty()) return first to (rows.getOrNull(1)?.plain?.trim() ?: "")
-        val known = by.sumOf { it.value }
-        val names = (if (by[0].value * 10 >= known * 7) by.take(1) else by.take(3)).map { Topics.title(it.key) }
-        return (if (names.size == 1) names[0] else names.dropLast(1).joinToString(", ") + " & " + names.last()) to first
+        val main = Topics.main(counts, tasks.size)
+        return if (main.isEmpty()) first to (rows.getOrNull(1)?.plain?.trim() ?: "") else Topics.title(main) to first
     }
 }

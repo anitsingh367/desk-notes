@@ -91,6 +91,6 @@ object Wording {
         }
         if (said.isEmpty()) return null
         also += donePoints(text).filter { !english(it) }
-        return said.joinToString(" ") + if (also.isEmpty()) "" else " Also done: " + also.joinToString("; ") { it.take(60) } + "."
+        return said.joinToString(" ") + if (also.isEmpty()) "" else " Also done: " + also.joinToString("; ") + "."
     }
 }

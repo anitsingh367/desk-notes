@@ -112,8 +112,12 @@ object Organize {
      * Sorts the points of [sources] into topic notes. [topicOf] says where a
      * point belongs ("" = not sure). [now] is the time in ms; notes that got
      * points go on top, the one that got the most first.
+     *
+     * A note that is mainly about one thing keeps the points nobody is sure
+     * about, and one from before (not a new note) that is about one thing
+     * stays whole. [busy] notes are open right now and aren't joined up.
      */
-    fun plan(notes: List<Note>, sources: List<String>, now: Long, topicOf: (String) -> String): Plan {
+    fun plan(notes: List<Note>, sources: List<String>, now: Long, busy: Set<String> = emptySet(), topicOf: (String) -> String): Plan {
         val list = notes.toMutableList()
         val before = linkedMapOf<String, Note?>()
         val moved = linkedMapOf<String, Int>()
@@ -127,14 +131,20 @@ object Organize {
             val blocks = points(src)
             if (blocks.isNullOrEmpty()) { if (src.inbox) put(src.copy(inbox = false)); continue }
             val others = list.filter { it.id != id && it.id !in sources || it.id in moved }
+            // what the note is mainly about, sub-points included
+            val size = blocks.sumOf { it.size }
+            val weight = linkedMapOf<String, Int>()
+            for (b in blocks) topicOf(plain(b)).let { if (it.isNotEmpty()) weight[it] = (weight[it] ?: 0) + b.size }
+            val main = Topics.main(weight, size)
+            val whole = !src.inbox && main.isNotEmpty() && weight[main]!! * 3 >= size * 2
             // where each point goes: a note that is there already, or a topic without one yet
             val there = linkedMapOf<String, MutableList<List<String>>>()
             val fresh = linkedMapOf<String, MutableList<List<String>>>()
             for (b in blocks) {
                 val p = plain(b)
                 val words = Topics.tokens(p).map { Topics.stem(it) }.toSet()
-                val own = ownHome(others, src.section, words)
-                val topic = topicOf(p).ifEmpty { Topics.OTHER }
+                val own = if (whole) null else ownHome(others, src.section, words)
+                val topic = if (whole) main else topicOf(p).ifEmpty { main }.ifEmpty { Topics.OTHER }
                 val to = own ?: home(others.filter { it.id != id }, src.section, topic)
                 if (to != null) there.getOrPut(to.id) { mutableListOf() }.add(b)
                 else fresh.getOrPut(topic) { mutableListOf() }.add(b)
@@ -163,6 +173,20 @@ object Organize {
             if (keeps == null) {
                 if (id !in before) before[id] = src
                 list.removeAll { it.id == id }
+            }
+        }
+        // one note per topic: any second one (it came from the other tab) joins the first
+        for ((_, same) in list.filter { it.topic.isNotEmpty() }.sortedWith(compareBy({ !(it.pinned || it.title.isNotBlank() || it.id in busy) }, { it.id !in moved })).groupBy { it.section to it.topic }) {
+            if (same.none { it.id in moved }) continue
+            var to = same[0]
+            for (n in same.drop(1)) {
+                if (n.title.isNotBlank() || n.pinned || n.id in busy) continue
+                val blocks = points(n) ?: continue
+                to = to.copy(text = add(to.text, blocks))
+                put(to); if (n.id !in before) before[n.id] = n
+                moved[to.id] = (moved[to.id] ?: 0) + blocks.size
+                moved.remove(n.id)
+                list.removeAll { it.id == n.id }
             }
         }
         val ranked = list.map { n -> moved[n.id]?.let { n.copy(rank = now * 1000 + minOf(it, 999)) } ?: n }

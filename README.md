@@ -70,10 +70,13 @@ open it on your phone and tap **DeskNotes.apk** to install or update.
 
 - Ticked or struck-through points gather at the top of their list and are
   tucked away behind one line, **DONE 08**. Click it to show or hide them;
-  each note remembers this on each device.
+  each note remembers this on each device. In the phone's drawer they always
+  start tucked away.
 - While tucked away, a short brief says what was done, grouped by label.
-- A note's title comes from what is still open in it ("Business, Money &
-  Career"). A heading or a plain first line of your own always wins.
+  In an open note, click the brief to read all of it.
+- A note's title is its topic when at least half of its open points are about
+  one ("Business"), else its first open point. A heading or a plain first line
+  of your own always wins.
 - The brief and the title are made by simple rules from the labels and key
   words. They are only shown, never written into the note.
 
@@ -83,7 +86,10 @@ Write anything into a new note and close it. Its points move to the notes they
 belong to: Shopping, Money, Study, Business and so on.
 
 - A topic without a note gets one. A note with your own header ("Lisbon trip")
-  gets the points that mention it. Points it isn't sure about go to "Other".
+  gets the points that mention it. Points it isn't sure about stay
+  together with the rest when the note is mainly about one thing, else they go
+  to "Other". Sub-points help to tell what a point is about.
+- Each topic has one note in Personal and one in Work.
 - Notes that just got points go to the top, the one that got the most first.
   Hold and drag a note (on the laptop: drag it) to arrange the list yourself.
 - **UNDO** puts everything back, until one of those notes is changed again.
@@ -91,6 +97,7 @@ belong to: Shopping, Money, Study, Business and so on.
   point moves there and the app learns from it.
 - Tap a topic note's name to rename it (on the laptop: right-click in the list).
 - Notes from before stay as they are until you tap **[AI ON]** > **Sort old**.
+  One that is already about one thing then stays whole.
 - Running text and pinned notes are left alone.
 - The phone does the sorting, with the words in `topics.txt` and a small model
   that compares meanings, all on the phone. A note you close on the laptop is
@@ -119,7 +126,8 @@ Press **Sync…** at the bottom of the Notes Manager (on both the computer and
 the phone) and sign in with the same email and password. The first time, use
 **Create account**, then tap the link in the email Supabase sends.
 
-- Text, colour and Work/Personal sync. Window places and pinning stay per device.
+- Text, colour, Personal/Work and which of the two comes first (the up-down
+  arrows next to the top one) sync. Window places and pinning stay per device.
 - If the same note was changed on both, the newest edit wins.
 - The computer syncs while Desk Notes is open; the phone every few seconds
   while the app is open, and about once a minute otherwise.
