@@ -484,7 +484,14 @@ class NoteWindow(Gtk.Window):
         self.brief_btn.set_no_show_all(True)
         self.brief_btn.get_style_context().add_class("dn-done")
         self.brief_btn.connect("clicked", self._toggle_brief)
-        body.pack_start(self.brief_btn, False, False, 0)
+        self.brief_box = Gtk.ScrolledWindow()      # long ones scroll, the window keeps its size
+        self.brief_box.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.brief_box.set_propagate_natural_height(True)
+        self.brief_box.set_max_content_height(170)
+        self.brief_box.set_no_show_all(True)
+        self.brief_btn.show()
+        self.brief_box.add(self.brief_btn)
+        body.pack_start(self.brief_box, False, False, 0)
 
         scroller = Gtk.ScrolledWindow()
         scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
@@ -602,7 +609,7 @@ class NoteWindow(Gtk.Window):
                                   palette()["secondary"], 12,
                                   max(1, self.get_scale_factor())), False, False, 0)
         row.pack_start(Gtk.Label(label=f"DONE {n:02d}"), False, False, 0)
-        for label, count, words in brief if full else brief[:4]:
+        for label, count, words in brief if full else brief[:2]:
             line = Gtk.Box(spacing=8)
             line.set_margin_start(18)
             tag = Gtk.Label(label=f"{label} {count}", xalign=0)
@@ -617,8 +624,8 @@ class NoteWindow(Gtk.Window):
                 txt.set_ellipsize(3)
             line.pack_start(txt, True, True, 0)
             col.pack_start(line, False, False, 0)
-        if len(brief) > 4 and not full:
-            more = Gtk.Label(label=" · ".join(f"{g} {c}" for g, c, _ in brief[4:]), xalign=0)
+        if len(brief) > 2 and not full:
+            more = Gtk.Label(label=" · ".join(f"{g} {c}" for g, c, _ in brief[2:]), xalign=0)
             more.set_margin_start(18)
             more.set_ellipsize(3)
             col.pack_start(more, False, False, 0)
@@ -627,7 +634,7 @@ class NoteWindow(Gtk.Window):
         self.done_btn.add(row)
         self.brief_btn.add(col)
         self.brief_btn.set_tooltip_text("Show less" if full else "Show all of it")
-        self.brief_btn.set_visible(bool(brief))
+        self.brief_box.set_visible(bool(brief))
         look = self.done_btn.get_style_context()
         (look.add_class if brief else look.remove_class)("dn-joined")
         self.done_btn.set_tooltip_text(
