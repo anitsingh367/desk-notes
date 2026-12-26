@@ -114,9 +114,6 @@ popover.dn-pop modelbutton:hover {{ background: {raised}; }}
 .dn-pill.dn-primary label {{ color: {ondisplay}; }}
 .dn-pill.dn-primary:hover {{ background: {primary}; }}
 .dn-pill.dn-danger {{ border-color: {red}; }}
-.dn-pill.dn-chip {{ padding: 0px 8px; min-height: 0px; }}
-flowboxchild {{ padding: 0; }}
-.dn-pill.dn-chip label {{ font-size: 8pt; }}
 .dn-pill.dn-danger label {{ color: {red}; }}
 
 /* ---- notes manager */
@@ -950,17 +947,6 @@ class ManagerWindow(Gtk.ApplicationWindow):
         self.search.connect("search-changed", lambda *_: self.refresh())
         box.pack_start(self.search, False, False, 0)
 
-        # ---- task labels: click one to see only notes with such tasks
-        self.tag_filter = None
-        self.chips = Gtk.FlowBox()
-        self.chips.set_selection_mode(Gtk.SelectionMode.NONE)
-        self.chips.set_max_children_per_line(7)
-        self.chips.set_column_spacing(6)
-        self.chips.set_row_spacing(6)
-        self.chips.set_margin_start(18); self.chips.set_margin_end(18)
-        self.chips.set_margin_top(8); self.chips.set_margin_bottom(2)
-        box.pack_start(self.chips, False, False, 0)
-
         scroller = Gtk.ScrolledWindow()
         scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         box.pack_start(scroller, True, True, 0)
@@ -1034,40 +1020,6 @@ class ManagerWindow(Gtk.ApplicationWindow):
         self.open_label.set_text("1 OPEN TASK" if open_tasks == 1 else f"{open_tasks} OPEN TASKS")
         self.red.set_visible(open_tasks > 0)
 
-        # label chips with how many open tasks carry each label
-        tags = self.app.tags
-        counts = {}
-        labelled = {}      # note id -> set of labels
-        for n in notes_all:
-            labs = set()
-            for line in n.get("text", "").split("\n"):
-                t = task_text(line)
-                if not t:
-                    continue
-                lab = n.get("topic") or tags.label(t)
-                if lab:
-                    labs.add(lab)
-                    if not line.lstrip().lower().startswith("- [x]"):
-                        counts[lab] = counts.get(lab, 0) + 1
-            labelled[n["id"]] = labs
-        for child in self.chips.get_children():
-            self.chips.remove(child)
-        if self.tag_filter and self.tag_filter not in counts and \
-                not any(self.tag_filter in v for v in labelled.values()):
-            self.tag_filter = None
-        for lab in CATEGORIES + [topics.OTHER]:
-            if lab not in counts and not any(lab in v for v in labelled.values()):
-                continue
-            b = Gtk.Button(label=f"{lab} {counts.get(lab, 0)}")
-            b.get_style_context().add_class("dn-pill")
-            b.get_style_context().add_class("dn-chip")
-            if lab == self.tag_filter:
-                b.get_style_context().add_class("dn-primary")
-            b.set_tooltip_text("Show only notes with " + lab.lower() + " tasks (click again for all)")
-            b.connect("clicked", self._on_chip, lab)
-            self.chips.add(b)
-        self.chips.show_all()
-
         for child in self.listbox.get_children():
             self.listbox.remove(child)
         query = self.search.get_text().strip().lower() if hasattr(self, "search") else ""
@@ -1075,20 +1027,15 @@ class ManagerWindow(Gtk.ApplicationWindow):
         for key, name, _emoji in SECTIONS:
             notes = [n for n in notes_all
                      if n.get("section") == key
-                     and (not query or query in note_plain(n).lower())
-                     and (not self.tag_filter or self.tag_filter in labelled.get(n["id"], ()))]
-            if (query or self.tag_filter) and not notes:
+                     and (not query or query in note_plain(n).lower())]
+            if query and not notes:
                 continue                     # searching: hide empty sections
-            is_open = bool(query) or bool(self.tag_filter) or key not in collapsed
+            is_open = bool(query) or key not in collapsed
             self.listbox.add(self._make_section_row(key, name, len(notes), is_open))
             if is_open:
                 for note in notes:
                     self.listbox.add(self._make_row(note))
         self.listbox.show_all()
-
-    def _on_chip(self, _btn, lab):
-        self.tag_filter = None if self.tag_filter == lab else lab
-        self.refresh()
 
     # -------------------------------------------------------------- rows --
     def _make_section_row(self, key, name, count, is_open):
@@ -1118,7 +1065,7 @@ class ManagerWindow(Gtk.ApplicationWindow):
         row.note_id = note["id"]
         row.set_tooltip_text("Click to show · drag to arrange · right-click to rename")
         row.connect("button-press-event", self._on_row_press, note["id"])
-        if not self.search.get_text().strip() and not self.tag_filter:
+        if not self.search.get_text().strip():
             self._make_draggable(row, note["id"])
         if note.get("hidden"):
             row.get_style_context().add_class("dn-hidden-note")
