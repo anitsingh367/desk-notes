@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.border
@@ -246,40 +249,49 @@ fun DoneBar(text: String, open: Boolean, onToggle: () -> Unit, modifier: Modifie
     var full by remember(open) { mutableStateOf(false) }
     var cut by remember(brief, groups) { mutableStateOf(false) }      // something doesn't fit
     val seeCut: (androidx.compose.ui.text.TextLayoutResult) -> Unit = { if (!full && it.hasVisualOverflow) cut = true }
+    val more = !small && !open && (cut || full || groups.size > 2 || groups.any { it.words.size > 3 })
+    val all = Modifier.clickable(onClickLabel = if (full) "Show less" else "Show all of it") { full = !full }
+    val gap = if (small) 8.dp else 12.dp
     Column(modifier.fillMaxWidth()) {
-        Row(
-            Modifier.clip(CircleShape).clickable(role = Role.Button,
-                onClickLabel = if (open) "Tuck finished points away" else "Show finished points", onClick = onToggle)
-                .padding(end = 14.dp, top = if (small) 8.dp else 12.dp, bottom = if (small) 8.dp else 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(if (open) NIcons.Down else NIcons.Right, contentDescription = null, tint = n.secondary, modifier = Modifier.size(14.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("DONE " + count.toString().padStart(2, '0'), style = label(n.secondary, if (small) 10 else 11))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.clip(CircleShape).clickable(role = Role.Button,
+                    onClickLabel = if (open) "Tuck finished points away" else "Show finished points", onClick = onToggle)
+                    .padding(end = 14.dp, top = gap, bottom = gap),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(if (open) NIcons.Down else NIcons.Right, contentDescription = null, tint = n.secondary, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("DONE " + count.toString().padStart(2, '0'), style = label(n.secondary, if (small) 10 else 11))
+            }
+            Spacer(Modifier.weight(1f))
+            if (more) Text(if (full) "SHOW LESS" else "SHOW ALL", style = label(n.primary, 10),
+                modifier = Modifier.clip(CircleShape).then(all).padding(start = 14.dp, top = gap, bottom = gap))
         }
         if (open) return@Column
-        val most = if (small) 2 else 4
-        val more = !small && (cut || full || groups.size > most || groups.any { it.words.size > 3 })
+        // two lines, so the note itself has the room; in full it scrolls on its own
         Column(
-            (if (more) Modifier.fillMaxWidth().clickable(onClickLabel = if (full) "Show less" else "Show all of it") { full = !full } else Modifier)
-                .padding(start = 22.dp, bottom = if (small) 6.dp else 12.dp),
+            (if (more) Modifier.fillMaxWidth().then(all) else Modifier)
+                .then(if (full) Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()) else Modifier)
+                .padding(start = 22.dp, bottom = if (small) 6.dp else 10.dp),
             verticalArrangement = Arrangement.spacedBy(if (small) 2.dp else 4.dp),
         ) {
             if (brief != null) Text(brief, fontFamily = Grotesk, fontSize = if (small) 12.sp else 14.sp,
                 lineHeight = if (small) 16.sp else 20.sp, color = n.secondary,
-                maxLines = if (full) Int.MAX_VALUE else if (small) 3 else 8, overflow = TextOverflow.Ellipsis, onTextLayout = seeCut)
-            (if (full) groups else groups.take(most)).forEach { g ->
+                maxLines = if (full) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis, onTextLayout = seeCut)
+            // on a card the third line names the other topics; an open note has "Show all" for that
+            (if (full) groups else groups.take(2)).forEach { g ->
                 Row {
                     Text("${g.label} ${g.count}", style = label(n.disabled, if (small) 9 else 10), modifier = Modifier.alignByBaseline())
                     Spacer(Modifier.width(8.dp))
                     Text(if (full) g.words.joinToString(" · ") else g.line, fontFamily = Grotesk, fontSize = if (small) 12.sp else 14.sp, color = n.secondary,
-                        maxLines = if (full) Int.MAX_VALUE else if (small) 1 else 2, overflow = TextOverflow.Ellipsis,
+                        maxLines = if (full) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f).alignByBaseline(), onTextLayout = seeCut)
                 }
             }
-            val rest = if (full) emptyList() else groups.drop(most)
-            if (rest.isNotEmpty()) Text(rest.joinToString(" · ") { "${it.label} ${it.count}" }, style = label(n.disabled, if (small) 9 else 10))
-            if (more) Text(if (full) "SHOW LESS" else "SHOW ALL", style = label(n.primary, 10), modifier = Modifier.padding(top = 4.dp))
+            val rest = groups.drop(2)
+            if (small && rest.isNotEmpty()) Text(rest.joinToString(" · ") { "${it.label} ${it.count}" }, style = label(n.disabled, 9),
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
